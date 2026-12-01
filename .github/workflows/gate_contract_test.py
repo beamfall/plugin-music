@@ -64,7 +64,11 @@ USE_SDK = {
 
 JOB_SPECS = {
     "fast-conformance": {
-        "fields": {"name": "fast conformance", "runs-on": "ubuntu-latest"},
+        "fields": {
+            "name": "fast conformance",
+            "runs-on": "ubuntu-latest",
+            "permissions": {"contents": "read"},
+        },
         "steps": [
             ("Checkout plugin", CHECKOUT_PLUGIN),
             ("Checkout SDK override", CHECKOUT_SDK),
@@ -111,7 +115,10 @@ JOB_SPECS = {
         ],
     },
     "race": {
-        "fields": {"runs-on": "ubuntu-latest"},
+        "fields": {
+            "runs-on": "ubuntu-latest",
+            "permissions": {"contents": "read"},
+        },
         "steps": [
             ("Checkout plugin", CHECKOUT_PLUGIN),
             ("Checkout SDK override", CHECKOUT_SDK),
@@ -155,6 +162,7 @@ JOB_SPECS = {
             "if": FUZZ_IF,
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 10,
+            "permissions": {"contents": "read"},
         },
         "steps": [
             ("Checkout plugin", CHECKOUT_PLUGIN),
@@ -361,6 +369,7 @@ def expected_workflow_model() -> dict:
         expected_jobs[job_name] = job
     return {
         "name": "conformance",
+        "permissions": {},
         "on": {
             "push": {"branches": ["main"], "tags": ["v*"]},
             "pull_request": None,
