@@ -727,3 +727,17 @@ func TestLastFMScrobbleFactoryAcceptsNonEmptyCredentials(t *testing.T) {
 		t.Fatal("LastFMScrobbleFactory adapter = nil, want a non-nil adapter")
 	}
 }
+
+// A hostile Retry-After far beyond what time.Duration can hold must saturate,
+// not wrap around to a negative or tiny delay that makes the caller retry
+// immediately.
+func TestRetryAfterDurationSaturatesOnOverflow(t *testing.T) {
+	now := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, v := range []string{"9223372037", "18446744074", "9223372036854775807"} {
+		h := http.Header{}
+		h.Set("Retry-After", v)
+		if got := retryAfterDuration(h, now); got < 365*24*time.Hour {
+			t.Errorf("Retry-After %s: got %s, want a saturated (very large) delay", v, got)
+		}
+	}
+}
