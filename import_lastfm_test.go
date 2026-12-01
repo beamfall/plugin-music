@@ -1,11 +1,16 @@
 package music
 
 import (
+	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	sdk "github.com/beamfall/plugin-sdk"
 )
 
 // TestParseLastfmCSVPositional parses the classic header-less Last.fm export
@@ -152,5 +157,43 @@ func TestParseLastfmCSVOversizedInputBoundedError(t *testing.T) {
 	_, err := ParseLastfmCSV(oversized)
 	if !errors.Is(err, errImportTooLarge) {
 		t.Fatalf("err = %v, want errImportTooLarge", err)
+	}
+}
+
+// An export saved with a UTF-8 byte-order mark (Excel, many Windows tools)
+// must still have its first header column recognised; otherwise the artist
+// column is lost and every scrobble imports without an artist.
+func TestParseLastfmCSVHeaderWithByteOrderMark(t *testing.T) {
+	csv := "\ufeffartist,track,album,uts\nRadiohead,Karma Police,OK Computer,1717707000\n"
+	got, err := ParseLastfmCSV(strings.NewReader(csv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d scrobbles, want 1", len(got))
+	}
+	if got[0].Artist != "Radiohead" || got[0].Track != "Karma Police" || got[0].Album != "OK Computer" {
+		t.Fatalf("scrobble = %+v, want Radiohead / Karma Police / OK Computer", got[0])
+	}
+}
+
+// The streaming path must honour a byte-order mark as well.
+func TestLastfmStreamHeaderWithByteOrderMark(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "scrobbles.csv")
+	data := "\ufeffartist,track,album,uts\nRadiohead,Karma Police,OK Computer,1717707000\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var items []sdk.ForeignItem
+	err := scrobbleSource{csvPath: path}.Stream(context.Background(), "",
+		func(_ context.Context, page []sdk.ForeignItem, _ string) error {
+			items = append(items, page...)
+			return nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Scrobble.Artist != "Radiohead" {
+		t.Fatalf("items = %+v, want one scrobble by Radiohead", items)
 	}
 }

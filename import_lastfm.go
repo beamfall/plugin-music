@@ -19,6 +19,9 @@ import (
 // plays) while still bounding worst-case growth.
 const maxImportBytes = 64 << 20
 
+// utf8BOM is the UTF-8 byte-order mark some exporters prepend to a CSV.
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
 // errImportTooLarge is returned when an importer source exceeds maxImportBytes.
 var errImportTooLarge = errors.New("import source exceeds 64 MB size limit")
 
@@ -45,6 +48,10 @@ func ParseLastfmCSV(r io.Reader) ([]sdk.ScrobbleRecord, error) {
 	if len(raw) > maxImportBytes {
 		return nil, errImportTooLarge
 	}
+
+	// A UTF-8 byte-order mark (Excel and many Windows exporters write one) would
+	// otherwise stay glued to the first header cell and hide that column.
+	raw = bytes.TrimPrefix(raw, utf8BOM)
 
 	reader := csv.NewReader(bytes.NewReader(raw))
 	reader.FieldsPerRecord = -1 // ragged exports: some rows omit a trailing field
