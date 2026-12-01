@@ -17,10 +17,14 @@ on:
         required: false
         type: string
 
+permissions: {}
+
 jobs:
   # The ordinary gate and race detector run in parallel; PR latency is the
   # slower job rather than their sum.
   fast-conformance:
+    permissions:
+      contents: read
     name: fast conformance
     runs-on: ubuntu-latest
     steps:
@@ -64,6 +68,8 @@ jobs:
           working-directory: beamfall-plugin-music
 
   race:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout plugin
@@ -111,6 +117,8 @@ jobs:
   # parsers get bounded discovery time outside the fast PR gate. Manual dispatch
   # is useful for SDK override qualification without admitting live traffic.
   fuzz:
+    permissions:
+      contents: read
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
