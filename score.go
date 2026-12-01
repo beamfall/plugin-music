@@ -113,7 +113,10 @@ func titleScore(parsedTitle, candTitle string) float64 {
 	if a == b {
 		return 1
 	}
-	if strings.Contains(a, b) || strings.Contains(b, a) {
+	// Containment is by whole words: "Hero" is not inside "Heroin", nor "Love"
+	// inside "Glove". Both strings are space-normalized, so padding with a
+	// space anchors the match to word boundaries.
+	if strings.Contains(" "+a+" ", " "+b+" ") || strings.Contains(" "+b+" ", " "+a+" ") {
 		return containmentScore
 	}
 	return jaccard(strings.Fields(a), strings.Fields(b))
