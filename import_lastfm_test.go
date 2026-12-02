@@ -2,6 +2,7 @@ package music
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,6 +13,64 @@ import (
 
 	sdk "github.com/beamfall/plugin-sdk"
 )
+
+func TestImportedPlayTimesOutsideJSONRangeBecomeUnknown(t *testing.T) {
+	for name, parse := range map[string]func() time.Time{
+		"Last.fm Unix seconds":   func() time.Time { return parseScrobbleTime("9223372036854775807") },
+		"Last.fm RFC3339 offset": func() time.Time { return parseScrobbleTime("9999-12-31T23:30:00-01:00") },
+		"ListenBrainz number":    func() time.Time { return parseListenBrainzTime(float64(1e40)) },
+		"ListenBrainz string":    func() time.Time { return parseListenBrainzTime("253402300800") },
+		"Navidrome offset":       func() time.Time { return parseNavidromeTime("0000-01-01T00:30:00+01:00") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := parse()
+			if !got.IsZero() {
+				t.Errorf("got %v, want unknown play time", got)
+			}
+			if _, err := json.Marshal(sdk.ScrobbleRecord{Present: true, Track: "Track", PlayedAt: got}); err != nil {
+				t.Errorf("play record cannot be encoded: %v", err)
+			}
+		})
+	}
+	want := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	if got := parseListenBrainzTime(float64(want.Unix())); !got.Equal(want) {
+		t.Errorf("valid timestamp at upper limit = %v, want %v", got, want)
+	}
+}
+
+func BenchmarkLastfmImport(b *testing.B) {
+	const rows = 64_000
+	csv := "artist,album,track,uts\n" + strings.Repeat("Boards of Canada,Music Has the Right to Children,Roygbiv,1700000000\n", rows)
+	b.Run("Collect", func(b *testing.B) {
+		b.ReportAllocs()
+		b.SetBytes(int64(len(csv)))
+		for b.Loop() {
+			items, err := ParseLastfmCSV(strings.NewReader(csv))
+			if err != nil || len(items) != rows {
+				b.Fatalf("parse: %d rows, %v", len(items), err)
+			}
+		}
+	})
+	b.Run("Stream", func(b *testing.B) {
+		path := filepath.Join(b.TempDir(), "lastfm.csv")
+		if err := os.WriteFile(path, []byte(csv), 0o600); err != nil {
+			b.Fatal(err)
+		}
+		source := scrobbleSource{csvPath: path}
+		b.ReportAllocs()
+		b.SetBytes(int64(len(csv)))
+		for b.Loop() {
+			seen := 0
+			err := source.Stream(b.Context(), "", func(_ context.Context, page []sdk.ForeignItem, _ string) error {
+				seen += len(page)
+				return nil
+			})
+			if err != nil || seen != rows {
+				b.Fatalf("stream: %d rows, %v", seen, err)
+			}
+		}
+	})
+}
 
 // TestParseLastfmCSVPositional parses the classic header-less Last.fm export
 // shape `artist, album, track, timestamp` (the lastfm-to-csv / Universal

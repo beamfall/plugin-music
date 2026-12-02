@@ -56,37 +56,52 @@ func ParseLastfmCSV(r io.Reader) ([]sdk.ScrobbleRecord, error) {
 	reader := csv.NewReader(bytes.NewReader(raw))
 	reader.FieldsPerRecord = -1 // ragged exports: some rows omit a trailing field
 	reader.TrimLeadingSpace = true
+	reader.ReuseRecord = true
 
-	rows, err := reader.ReadAll()
+	first, err := reader.Read()
+	if err == io.EOF {
+		return []sdk.ScrobbleRecord{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 {
-		return []sdk.ScrobbleRecord{}, nil
-	}
 
-	cols, headerConsumed := lastfmColumns(rows[0])
-	body := rows
-	if headerConsumed {
-		body = rows[1:]
-	}
-
-	scrobbles := make([]sdk.ScrobbleRecord, 0, len(body))
-	for _, row := range body {
-		artist := strings.TrimSpace(field(row, cols.artist))
-		track := strings.TrimSpace(field(row, cols.track))
-		if artist == "" && track == "" {
-			continue // blank/trailing line
+	cols, headerConsumed := lastfmColumns(first)
+	// Newlines are only an estimate because a quoted field can span lines.
+	// Bound the initial allocation even for an export with many blank lines.
+	scrobbles := make([]sdk.ScrobbleRecord, 0, min(bytes.Count(raw, []byte{'\n'})+1, 1<<16))
+	if !headerConsumed {
+		if record := lastfmScrobbleRecord(first, cols); record.Present {
+			scrobbles = append(scrobbles, record)
 		}
-		scrobbles = append(scrobbles, sdk.ScrobbleRecord{
-			Present:  true,
-			Artist:   artist,
-			Track:    track,
-			Album:    strings.TrimSpace(field(row, cols.album)),
-			PlayedAt: parseScrobbleTime(strings.TrimSpace(field(row, cols.timestamp))),
-		})
 	}
-	return scrobbles, nil
+	for {
+		row, err := reader.Read()
+		if err == io.EOF {
+			return scrobbles, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if record := lastfmScrobbleRecord(row, cols); record.Present {
+			scrobbles = append(scrobbles, record)
+		}
+	}
+}
+
+func lastfmScrobbleRecord(row []string, columns columnMap) sdk.ScrobbleRecord {
+	artist := strings.TrimSpace(field(row, columns.artist))
+	track := strings.TrimSpace(field(row, columns.track))
+	if artist == "" && track == "" {
+		return sdk.ScrobbleRecord{}
+	}
+	return sdk.ScrobbleRecord{
+		Present:  true,
+		Artist:   artist,
+		Track:    track,
+		Album:    strings.TrimSpace(field(row, columns.album)),
+		PlayedAt: parseScrobbleTime(strings.TrimSpace(field(row, columns.timestamp))),
+	}
 }
 
 // columnMap holds the 0-based column index of each scrobble field; -1 means the
@@ -152,6 +167,12 @@ var scrobbleTimeLayouts = []string{
 	time.RFC3339,
 }
 
+// JSON encodes times as RFC 3339 and cannot carry UTC years outside 0–9999.
+const (
+	firstJSONUnixSecond = -62_167_219_200
+	lastJSONUnixSecond  = 253_402_300_799
+)
+
 // parseScrobbleTime parses a scrobble timestamp: unix-seconds when the cell is a
 // bare integer (the "uts" column), else one of the known date layouts (UTC).
 // Returns the zero time when the cell is empty or unparseable — the caller
@@ -161,12 +182,23 @@ func parseScrobbleTime(raw string) time.Time {
 		return time.Time{}
 	}
 	if secs, err := strconv.ParseInt(raw, 10, 64); err == nil {
+		if secs < firstJSONUnixSecond || secs > lastJSONUnixSecond {
+			return time.Time{}
+		}
 		return time.Unix(secs, 0).UTC()
 	}
 	for _, layout := range scrobbleTimeLayouts {
 		if t, err := time.Parse(layout, raw); err == nil {
-			return t.UTC()
+			return jsonScrobbleTime(t)
 		}
 	}
 	return time.Time{}
+}
+
+func jsonScrobbleTime(t time.Time) time.Time {
+	t = t.UTC()
+	if t.Year() < 0 || t.Year() > 9999 {
+		return time.Time{}
+	}
+	return t
 }

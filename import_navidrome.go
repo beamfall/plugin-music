@@ -592,7 +592,7 @@ func parseNavidromeTime(raw string) time.Time {
 		return time.Time{}
 	}
 	if t, err := time.Parse(time.RFC3339, raw); err == nil {
-		return t.UTC()
+		return jsonScrobbleTime(t)
 	}
 	if t, err := time.Parse("2006-01-02 15:04:05", raw); err == nil {
 		return t.UTC()

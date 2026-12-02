@@ -21,7 +21,6 @@ import (
 	"io"
 	"os"
 	"strconv"
-	"strings"
 
 	sdk "github.com/beamfall/plugin-sdk"
 )
@@ -108,6 +107,7 @@ func (s scrobbleSource) Stream(
 	reader := csv.NewReader(buffered)
 	reader.FieldsPerRecord = -1
 	reader.TrimLeadingSpace = true
+	reader.ReuseRecord = true
 	first, err := reader.Read()
 	if err == io.EOF {
 		return pager.finish()
@@ -146,18 +146,7 @@ func (s scrobbleSource) Stream(
 }
 
 func lastfmForeignItem(row []string, columns columnMap) sdk.ForeignItem {
-	artist := strings.TrimSpace(field(row, columns.artist))
-	track := strings.TrimSpace(field(row, columns.track))
-	if artist == "" && track == "" {
-		return sdk.ForeignItem{}
-	}
-	return sdk.ForeignItem{Scrobble: sdk.ScrobbleRecord{
-		Present:  true,
-		Artist:   artist,
-		Track:    track,
-		Album:    strings.TrimSpace(field(row, columns.album)),
-		PlayedAt: parseScrobbleTime(strings.TrimSpace(field(row, columns.timestamp))),
-	}}
+	return sdk.ForeignItem{Scrobble: lastfmScrobbleRecord(row, columns)}
 }
 
 type musicPageEmitter struct {

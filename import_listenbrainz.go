@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -671,13 +671,12 @@ func stringValue(value any) string {
 func parseListenBrainzTime(value any) time.Time {
 	switch v := value.(type) {
 	case float64:
-		return time.Unix(int64(v), 0).UTC()
-	case string:
-		if secs, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
-			return time.Unix(secs, 0).UTC()
+		seconds := math.Trunc(v)
+		if seconds >= firstJSONUnixSecond && seconds <= lastJSONUnixSecond {
+			return time.Unix(int64(seconds), 0).UTC()
 		}
-		return parseScrobbleTime(v)
-	default:
-		return time.Time{}
+	case string:
+		return parseScrobbleTime(strings.TrimSpace(v))
 	}
+	return time.Time{}
 }
