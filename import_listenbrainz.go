@@ -197,6 +197,7 @@ func inspectListenBrainzObject(ctx context.Context, path string) (int, int, erro
 		return 0, 0, errNotListenBrainzJSON
 	}
 	direct, payload := 0, 0
+	seenListens, seenPayload := false, false
 	for decoder.More() {
 		if err := ctx.Err(); err != nil {
 			return 0, 0, err
@@ -205,10 +206,20 @@ func inspectListenBrainzObject(ctx context.Context, path string) (int, int, erro
 		if err != nil {
 			return 0, 0, err
 		}
-		switch key {
+		// encoding/json keeps only the last of a repeated key, which the
+		// forward-only streaming pass cannot honor, so refuse the document.
+		switch jsonFieldKey(key, "listens", "payload") {
 		case "listens":
+			if seenListens {
+				return 0, 0, errDuplicateJSONKey
+			}
+			seenListens = true
 			direct, err = countJSONArray(decoder)
 		case "payload":
+			if seenPayload {
+				return 0, 0, errDuplicateJSONKey
+			}
+			seenPayload = true
 			payload, err = countListenBrainzPayload(decoder)
 		default:
 			err = skipJSONValue(decoder)
@@ -233,12 +244,17 @@ func countListenBrainzPayload(decoder *json.Decoder) (int, error) {
 		return 0, errors.New("listenbrainz import: payload is not an object")
 	}
 	count := 0
+	seen := false
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
 			return 0, err
 		}
-		if key == "listens" {
+		if jsonFieldKey(key, "listens") != "" {
+			if seen {
+				return 0, errDuplicateJSONKey
+			}
+			seen = true
 			count, err = countJSONArray(decoder)
 		} else {
 			err = skipJSONValue(decoder)
@@ -272,9 +288,9 @@ func streamSelectedListenBrainzObject(
 		if err != nil {
 			return err
 		}
-		if key == "listens" && selection == "direct" {
+		if jsonFieldKey(key, "listens") != "" && selection == "direct" {
 			err = streamListenBrainzArray(ctx, decoder, pager)
-		} else if key == "payload" && selection == "payload" {
+		} else if jsonFieldKey(key, "payload") != "" && selection == "payload" {
 			err = streamListenBrainzPayload(ctx, decoder, pager)
 		} else {
 			err = skipJSONValue(decoder)
@@ -303,7 +319,7 @@ func streamListenBrainzPayload(ctx context.Context, decoder *json.Decoder, pager
 		if err != nil {
 			return err
 		}
-		if key == "listens" {
+		if jsonFieldKey(key, "listens") != "" {
 			err = streamListenBrainzArray(ctx, decoder, pager)
 		} else {
 			err = skipJSONValue(decoder)
@@ -418,6 +434,25 @@ func countJSONArray(decoder *json.Decoder) (int, error) {
 	_, err = decoder.Token()
 	return count, err
 }
+
+// jsonFieldKey returns the entry of fields that the object key token names, or
+// "" when it names none. Like encoding/json, which decodes the same documents
+// in the compatibility readers, it ignores case, so the streaming readers
+// accept exactly the keys the in-memory ones do.
+func jsonFieldKey(key json.Token, fields ...string) string {
+	name, ok := key.(string)
+	if !ok {
+		return ""
+	}
+	for _, field := range fields {
+		if strings.EqualFold(name, field) {
+			return field
+		}
+	}
+	return ""
+}
+
+var errDuplicateJSONKey = errors.New("import: repeated JSON key")
 
 func skipJSONValue(decoder *json.Decoder) error {
 	token, err := decoder.Token()
