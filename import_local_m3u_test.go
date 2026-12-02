@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -337,4 +338,42 @@ func id3v24TXXX(description, value string) []byte {
 
 func synchsafeBytes(n int) []byte {
 	return []byte{byte(n >> 21), byte(n >> 14 & 0x7f), byte(n >> 7 & 0x7f), byte(n & 0x7f)}
+}
+
+// A truncated or hostile file whose ID3 header claims a large tag must not make
+// the importer allocate the claimed size up front: the read is bounded by the
+// bytes actually present.
+func TestMusicBrainzRecordingIDTagSizeBeyondFileDoesNotAllocateClaimedSize(t *testing.T) {
+	const claimed = maxImportBytes - 1
+	header := append([]byte{'I', 'D', '3', 4, 0, 0}, synchsafeBytes(claimed)...)
+
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got, err := musicBrainzRecordingID(context.Background(), bytes.NewReader(header))
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
+		t.Fatalf("musicBrainzRecordingID = %q, want empty for truncated tag", got)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 8<<20 {
+		t.Fatalf("allocated %d bytes for a %d-byte file claiming a %d-byte tag", allocated, len(header), claimed)
+	}
+}
+
+// Picard writes the MusicBrainz *release track* id as
+// TXXX:MusicBrainz Release Track Id. It names a different entity than the
+// recording, so it must never be returned as the recording MBID.
+func TestMusicBrainzRecordingIDIgnoresReleaseTrackID(t *testing.T) {
+	const releaseTrack = "f47ac10b-58cc-4372-a567-0e02b2c3d479"
+	data := id3v24TXXX("MusicBrainz Release Track Id", releaseTrack)
+	got, err := musicBrainzRecordingID(context.Background(), bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "" {
+		t.Fatalf("musicBrainzRecordingID = %q, want empty: a release track id is not a recording id", got)
+	}
 }

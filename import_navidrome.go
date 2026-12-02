@@ -229,6 +229,7 @@ func visitNavidromeExport(
 	if start != json.Delim('{') {
 		return errNotNavidromeJSON
 	}
+	seen := map[string]bool{}
 	for decoder.More() {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -237,7 +238,14 @@ func visitNavidromeExport(
 		if err != nil {
 			return err
 		}
-		switch key {
+		field := jsonFieldKey(key, "playlists", "plays")
+		// encoding/json keeps only the last of a repeated key, which a
+		// forward-only stream cannot honor, so refuse the document.
+		if field != "" && seen[field] {
+			return errDuplicateJSONKey
+		}
+		seen[field] = true
+		switch field {
 		case "playlists":
 			err = visitNavidromePlaylists(ctx, decoder, onPlaylist)
 		case "plays":
@@ -311,7 +319,7 @@ func decodeNavidromePlaylist(decoder *json.Decoder) (navidromePlaylist, error) {
 		if err != nil {
 			return navidromePlaylist{}, err
 		}
-		switch key {
+		switch jsonFieldKey(key, "name", "tracks") {
 		case "name":
 			err = decoder.Decode(&playlist.Name)
 		case "tracks":

@@ -13,6 +13,8 @@
 package music
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/csv"
 	"fmt"
@@ -99,7 +101,11 @@ func (s scrobbleSource) Stream(
 	if err != nil {
 		return err
 	}
-	reader := csv.NewReader(io.LimitReader(f, maxImportBytes+1))
+	buffered := bufio.NewReader(io.LimitReader(f, maxImportBytes+1))
+	if head, _ := buffered.Peek(len(utf8BOM)); bytes.Equal(head, utf8BOM) {
+		_, _ = buffered.Discard(len(utf8BOM))
+	}
+	reader := csv.NewReader(buffered)
 	reader.FieldsPerRecord = -1
 	reader.TrimLeadingSpace = true
 	first, err := reader.Read()

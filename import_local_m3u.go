@@ -422,11 +422,16 @@ func musicBrainzRecordingID(ctx context.Context, source io.Reader) (string, erro
 	if size > maxLocalM3UMediaBytes {
 		return "", nil
 	}
-	tag := make([]byte, size)
-	if _, err := io.ReadFull(reader, tag); err != nil {
+	// The declared size is untrusted: read at most that many bytes instead of
+	// allocating it up front, so a truncated file cannot force a large buffer.
+	tag, err := io.ReadAll(io.LimitReader(reader, int64(size)))
+	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", ctxErr
 		}
+		return "", nil
+	}
+	if len(tag) != size {
 		return "", nil
 	}
 	for len(tag) >= 10 && tag[0] != 0 {
@@ -447,7 +452,9 @@ func musicBrainzRecordingID(ctx context.Context, source io.Reader) (string, erro
 		if string(tag[:4]) == "TXXX" {
 			description, value := splitUserText(tag[10 : 10+frameSize])
 			key := strings.ToLower(strings.ReplaceAll(description, "_", " "))
-			if strings.Contains(key, "musicbrainz") &&
+			// "MusicBrainz Release Track Id" names the release's track, not the
+			// recording, so it is not a recording id.
+			if strings.Contains(key, "musicbrainz") && !strings.Contains(key, "release") &&
 				(strings.Contains(key, "recording") || strings.Contains(key, "track")) {
 				return strings.TrimSpace(value), nil
 			}
