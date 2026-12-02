@@ -5,6 +5,7 @@ import (
 	"unicode"
 
 	sdk "github.com/beamfall/plugin-sdk"
+	"golang.org/x/text/unicode/norm"
 )
 
 // AutoApplyThreshold is the Music plugin's match-confidence cut for unattended
@@ -143,21 +144,25 @@ func yearScore(parsedYear, candYear int) float64 {
 	}
 }
 
-// normalizeTitle lower-cases and strips punctuation to spaces, then collapses
-// whitespace — so "Symphony No. 5!" and "symphony no 5" compare equal. Unicode
-// letters and digits (incl. CJK / Hangul) are preserved.
+// normalizeTitle compares canonical Unicode spellings, folds letter case, and
+// treats punctuation as a word boundary. Combining marks within a word preserve
+// distinctions such as vowel signs that don't compose into a single rune.
 func normalizeTitle(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
-	for _, r := range strings.ToLower(s) {
-		switch {
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(r)
-		default:
-			b.WriteRune(' ')
+	space := false
+	for _, r := range norm.NFC.String(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || (unicode.IsMark(r) && b.Len() > 0 && !space) {
+			if space {
+				b.WriteByte(' ')
+				space = false
+			}
+			b.WriteRune(unicode.ToLower(r))
+		} else {
+			space = b.Len() > 0
 		}
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return b.String()
 }
 
 // jaccard is the token-set overlap ratio |A∩B| / |A∪B| in [0,1].
@@ -165,21 +170,17 @@ func jaccard(a, b []string) float64 {
 	if len(a) == 0 || len(b) == 0 {
 		return 0
 	}
-	set := make(map[string]bool, len(a))
+	// True means a token from a that has not yet been seen in b.
+	tokens := make(map[string]bool, len(a)+len(b))
 	for _, t := range a {
-		set[t] = true
-	}
-	union := make(map[string]bool, len(a)+len(b))
-	for _, t := range a {
-		union[t] = true
+		tokens[t] = true
 	}
 	intersect := 0
 	for _, t := range b {
-		if set[t] {
+		if tokens[t] {
 			intersect++
-			delete(set, t) // count each shared token once
 		}
-		union[t] = true
+		tokens[t] = false
 	}
-	return float64(intersect) / float64(len(union))
+	return float64(intersect) / float64(len(tokens))
 }

@@ -165,7 +165,33 @@ func TestScoreConformance(t *testing.T) {
 			CandYear: 1997, Parsed: sdk.ParsedMedia{Title: "So What", Year: 1959}, Want: 0.70},
 		{Name: "non-Latin exact title", CandTitle: "夜に駆ける", CandYear: 0,
 			Parsed: sdk.ParsedMedia{Title: "夜に駆ける"}, Want: 1.0},
+		{Name: "canonically equivalent accented spellings are exact", CandTitle: "Café del Mar",
+			Parsed: sdk.ParsedMedia{Title: "Cafe\u0301 del Mar"}, Want: 1.0},
+		{Name: "vowel marks distinguish Devanagari titles", CandTitle: "दीन",
+			Parsed: sdk.ParsedMedia{Title: "दिन"}, Want: 0.0},
+		{Name: "fuzzy title counts each shared token once", CandTitle: "Moon Star Moon",
+			Parsed: sdk.ParsedMedia{Title: "Sun Moon Sun"}, Want: 1.0/3 - 0.25},
 	})
+}
+
+func BenchmarkScoreFuzzyTitle(b *testing.B) {
+	scorer := music.NewScorer()
+	parsed := sdk.ParsedMedia{
+		Title: "Concerto for Violin and Orchestra in D Major Second Movement Recorded at the BBC",
+		Year:  2003,
+	}
+	candidate := sdk.Candidate{
+		Title: "Violin Concerto in D Major Recorded Live with the London Symphony Orchestra BBC Studios",
+		Year:  2003,
+	}
+	b.ReportAllocs()
+	var score float64
+	for b.Loop() {
+		score = scorer.Score(candidate, parsed)
+	}
+	if score <= 0 {
+		b.Fatal("fixture must reach fuzzy matching")
+	}
 }
 
 // TestMusicBrainzScraperSpec pins the MusicBrainz scraper's EntityMaps and
