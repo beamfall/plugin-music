@@ -30,7 +30,7 @@ func Bundle() sdk.Bundle {
 	return sdk.Bundle{
 		ID:          PluginID,
 		Version:     "0.1.5",
-		SDKFloor:    "0.7.0",
+		SDKFloor:    "0.7.1",
 		SDKCeiling:  "0.7.1",
 		PlayerSpecs: playerSpecs(),
 		DisplayName: sdk.LocaleString{"en": "Music", "fr": "Musique"},
