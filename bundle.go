@@ -31,7 +31,7 @@ func Bundle() sdk.Bundle {
 		ID:          PluginID,
 		Version:     "0.1.5",
 		SDKFloor:    "0.7.0",
-		SDKCeiling:  "0.7.0",
+		SDKCeiling:  "0.7.1",
 		PlayerSpecs: playerSpecs(),
 		DisplayName: sdk.LocaleString{"en": "Music", "fr": "Musique"},
 		// A Track is Media — display label only, never a schema
