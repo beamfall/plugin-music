@@ -6,6 +6,8 @@ run_contracts() {
   echo "== test-depth contracts =="
   python3 .github/workflows/coverage_gate_test.py
   python3 .github/workflows/gate_contract_test.py
+  echo "== workflow least-authority policy (CORE-0502) =="
+  python3 -I .github/workflows/workflow_policy.py
 }
 
 run_coverage() {

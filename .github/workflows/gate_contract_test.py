@@ -24,8 +24,9 @@ GATE = ROOT / "script/gate.sh"
 CHECKOUT_ACTION = "actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd"
 SETUP_GO_ACTION = "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
 LINT_ACTION = (
-    "golangci/golangci-lint-action@25e2cdc5eb1d7a04fdc45ff538f1a00e960ae128"
+    "golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9"
 )
+CONTENTS_READ = {"contents": "read"}
 SDK_IF = "${{ inputs.sdk_ref != '' }}"
 FUZZ_IF = (
     "${{ github.event_name == 'schedule' || "
@@ -64,7 +65,11 @@ USE_SDK = {
 
 JOB_SPECS = {
     "fast-conformance": {
-        "fields": {"name": "fast conformance", "runs-on": "ubuntu-latest"},
+        "fields": {
+            "name": "fast conformance",
+            "permissions": CONTENTS_READ,
+            "runs-on": "ubuntu-latest",
+        },
         "steps": [
             ("Checkout plugin", CHECKOUT_PLUGIN),
             ("Checkout SDK override", CHECKOUT_SDK),
@@ -111,7 +116,7 @@ JOB_SPECS = {
         ],
     },
     "race": {
-        "fields": {"runs-on": "ubuntu-latest"},
+        "fields": {"permissions": CONTENTS_READ, "runs-on": "ubuntu-latest"},
         "steps": [
             ("Checkout plugin", CHECKOUT_PLUGIN),
             ("Checkout SDK override", CHECKOUT_SDK),
@@ -129,6 +134,7 @@ JOB_SPECS = {
     "conformance": {
         "fields": {
             "name": "conformance",
+            "permissions": {},
             "needs": ["fast-conformance", "race"],
             "if": "always()",
             "runs-on": "ubuntu-latest",
@@ -153,6 +159,7 @@ JOB_SPECS = {
     "fuzz": {
         "fields": {
             "if": FUZZ_IF,
+            "permissions": CONTENTS_READ,
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 10,
         },
@@ -178,6 +185,8 @@ EXPECTED_FUNCTIONS = {
 echo "== test-depth contracts =="
 python3 .github/workflows/coverage_gate_test.py
 python3 .github/workflows/gate_contract_test.py
+echo "== workflow least-authority policy (CORE-0502) =="
+python3 -I .github/workflows/workflow_policy.py
 """,
     "run_coverage": """
 echo "== exact per-package coverage =="
@@ -375,6 +384,7 @@ def expected_workflow_model() -> dict:
                 }
             },
         },
+        "permissions": {},
         "jobs": expected_jobs,
     }
 
