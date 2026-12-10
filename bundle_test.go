@@ -202,3 +202,40 @@ func TestArtistsAndAlbumsOptIntoSearch(t *testing.T) {
 		t.Fatalf("found %d searchable browse kinds, want both artist and album", found)
 	}
 }
+
+// TestBundleLibraryTypes pins the Music plugin's ADR-0248 library type
+// declaration and asserts the bundle passes SDK validation.
+func TestBundleLibraryTypes(t *testing.T) {
+	b := Bundle()
+	if err := sdk.ValidateBundle(b); err != nil {
+		t.Fatalf("sdk.ValidateBundle(Bundle()) failed: %v", err)
+	}
+	if len(b.LibraryTypes) != 1 {
+		t.Fatalf("len(Bundle().LibraryTypes) = %d, want 1", len(b.LibraryTypes))
+	}
+
+	spec, ok := sdk.LibraryTypeByID(b, "music")
+	if !ok {
+		t.Fatal(`sdk.LibraryTypeByID(Bundle(), "music") not found`)
+	}
+	if spec.DisplayName["en"] != "Music" || spec.DisplayName["fr"] != "Musique" {
+		t.Errorf("DisplayName = %v, want en=Music fr=Musique", spec.DisplayName)
+	}
+	if spec.Description["en"] != "Albums and artists, with lyrics and radio." ||
+		spec.Description["fr"] != "Albums et artistes, avec paroles et radio." {
+		t.Errorf("Description = %v", spec.Description)
+	}
+	if spec.Icon != "note" {
+		t.Errorf("Icon = %q, want %q", spec.Icon, "note")
+	}
+	if spec.Group != sdk.LibraryGroupLocal {
+		t.Errorf("Group = %q, want %q", spec.Group, sdk.LibraryGroupLocal)
+	}
+	if spec.Setup.Kind != sdk.LibrarySetupFolder {
+		t.Errorf("Setup.Kind = %q, want %q", spec.Setup.Kind, sdk.LibrarySetupFolder)
+	}
+	wantFolders := sdk.LibraryFolderRange{Min: 1, Max: 0}
+	if spec.Setup.Folders != wantFolders {
+		t.Errorf("Setup.Folders = %+v, want %+v", spec.Setup.Folders, wantFolders)
+	}
+}

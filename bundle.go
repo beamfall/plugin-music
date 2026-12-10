@@ -41,6 +41,22 @@ func Bundle() sdk.Bundle {
 		FeatureEligibility: []string{
 			sdk.FeatureAudioStation,
 		},
+		LibraryTypes: []sdk.LibraryTypeSpec{
+			{
+				ID:          "music",
+				DisplayName: sdk.LocaleString{"en": "Music", "fr": "Musique"},
+				Description: sdk.LocaleString{
+					"en": "Albums and artists, with lyrics and radio.",
+					"fr": "Albums et artistes, avec paroles et radio.",
+				},
+				Icon:  "note",
+				Group: sdk.LibraryGroupLocal,
+				Setup: sdk.LibrarySetupSpec{
+					Kind:    sdk.LibrarySetupFolder,
+					Folders: sdk.LibraryFolderRange{Min: 1},
+				},
+			},
+		},
 		// Track-level Media fields first-scope hydration writes. The plugin
 		// declares every Media field hydration writes. `title` is the core built-in, so it needs no declaration
 		// here; the rest are this plugin's data, never core vocabulary. Album
