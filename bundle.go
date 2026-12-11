@@ -146,6 +146,9 @@ func Bundle() sdk.Bundle {
 			// persists it rather than dropping it as an unknown field.
 			{Name: HydratedFingerprintField, Type: "text",
 				Label: sdk.LocaleString{"en": "Hydrated From", "fr": "Hydraté depuis"}},
+			// Standalone tag written by core hydration; read-time album grouping.
+			{Name: ReleaseTypeField, Type: "text",
+				Label: sdk.LocaleString{"en": "Release Type", "fr": "Type de parution"}},
 		},
 		EntityKinds: []sdk.EntityKind{
 			{

@@ -145,6 +145,18 @@ func TestBundleDeclaresHydrationMarkerAndFingerprint(t *testing.T) {
 	}
 }
 
+// CORE-3604: core hydration writes release-type as a standalone Media tag, so
+// Bundle().MediaFields must declare it alongside the album entity field.
+func TestBundleDeclaresReleaseTypeMediaField(t *testing.T) {
+	types := map[string]string{}
+	for _, field := range Bundle().MediaFields {
+		types[field.Name] = field.Type
+	}
+	if got := types[ReleaseTypeField]; got != "text" {
+		t.Fatalf("%s declared as %q, want text", ReleaseTypeField, got)
+	}
+}
+
 func TestBundleDeclaresExtendedHydrationFields(t *testing.T) {
 	types := map[string]string{}
 	for _, field := range Bundle().MediaFields {
