@@ -54,6 +54,32 @@ func Bundle() sdk.Bundle {
 				Setup: sdk.LibrarySetupSpec{
 					Kind:    sdk.LibrarySetupFolder,
 					Folders: sdk.LibraryFolderRange{Min: 1},
+					Fields: []sdk.LibrarySetupField{
+						{
+							Name:       "lastfm-api-key",
+							Type:       sdk.SetupFieldSecret,
+							Label:      sdk.LocaleString{"en": "Last.fm API key", "fr": "Clé d'API Last.fm"},
+							Advanced:   true,
+							Secret:     true,
+							Credential: lastfmCredential("lastfm-api-key"),
+							Description: sdk.LocaleString{
+								"en": "Optional. Your own key from Last.fm enables scrobbling to Last.fm. Set it with the secret.",
+								"fr": "Facultatif. Votre propre clé Last.fm active l'envoi des écoutes vers Last.fm. À saisir avec le secret.",
+							},
+						},
+						{
+							Name:       "lastfm-api-secret",
+							Type:       sdk.SetupFieldSecret,
+							Label:      sdk.LocaleString{"en": "Last.fm API secret", "fr": "Secret d'API Last.fm"},
+							Advanced:   true,
+							Secret:     true,
+							Credential: lastfmCredential("lastfm-api-secret"),
+							Description: sdk.LocaleString{
+								"en": "Optional. The shared secret that goes with your key. Stored write-only; scrobbling to Last.fm stays off unless both are set.",
+								"fr": "Facultatif. Le secret partagé associé à votre clé. Stocké en écriture seule ; l'envoi vers Last.fm reste désactivé sans les deux.",
+							},
+						},
+					},
 				},
 			},
 		},
@@ -425,5 +451,18 @@ func Bundle() sdk.Bundle {
 				},
 			},
 		},
+	}
+}
+
+// lastfmCredential declares one Last.fm API credential as an optional,
+// server-scoped setup credential: each operator signs up for their own key,
+// and skipping it leaves Last.fm scrobbling off.
+func lastfmCredential(ref string) *sdk.SetupCredential {
+	return &sdk.SetupCredential{
+		Ref:         ref,
+		Scope:       sdk.CredentialScopeServer,
+		SignupURL:   "https://www.last.fm/api/account/create",
+		SignupLabel: sdk.LocaleString{"en": "Get a Last.fm API key", "fr": "Obtenir une clé d'API Last.fm"},
+		Degraded:    sdk.LocaleString{"en": "No Last.fm scrobble", "fr": "Pas d'envoi des écoutes vers Last.fm"},
 	}
 }

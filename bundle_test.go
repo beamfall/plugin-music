@@ -239,3 +239,47 @@ func TestBundleLibraryTypes(t *testing.T) {
 		t.Errorf("Setup.Folders = %+v, want %+v", spec.Setup.Folders, wantFolders)
 	}
 }
+
+// The Last.fm credentials are per-operator server-scoped secret setup fields:
+// optional, advanced, secret, never carrying a default.
+func TestBundleLastfmCredentialsAreServerScopedSetupFields(t *testing.T) {
+	if err := sdk.ValidateBundle(Bundle()); err != nil {
+		t.Fatalf("ValidateBundle: %v", err)
+	}
+	spec, ok := sdk.LibraryTypeByID(Bundle(), "music")
+	if !ok {
+		t.Fatal("music library type missing")
+	}
+	for _, name := range []string{"lastfm-api-key", "lastfm-api-secret"} {
+		var found bool
+		for _, f := range spec.Setup.Fields {
+			if f.Name != name {
+				continue
+			}
+			found = true
+			if c := f.Credential; c == nil || c.Ref != name || !f.Secret || c.EffectiveScope() != sdk.CredentialScopeServer ||
+				c.SignupURL != "https://www.last.fm/api/account/create" || c.Degraded["en"] != "No Last.fm scrobble" {
+				t.Errorf("%s: want server-scoped credential with signup and degraded text, got %+v", name, c)
+			}
+			if f.Type != sdk.SetupFieldSecret || !f.IsSecret() || f.Required || !f.Advanced || f.Default != "" {
+				t.Errorf("%s: want optional advanced secret without default, got %+v", name, f)
+			}
+		}
+		if !found {
+			t.Errorf("setup field %s missing", name)
+		}
+	}
+	in := sdk.LibrarySetupInput{
+		Folders: []string{"/music"},
+		Values: []sdk.LibrarySetupValue{
+			{Name: "lastfm-api-key", Value: "k"},
+			{Name: "lastfm-api-secret", Value: "s"},
+		},
+	}
+	if err := sdk.ValidateLibrarySetupInput(spec.Setup, in); err != nil {
+		t.Fatalf("valid input refused: %v", err)
+	}
+	if got := in.NonSecret(spec.Setup); len(got.Values) != 0 {
+		t.Errorf("NonSecret kept %d secret values", len(got.Values))
+	}
+}
