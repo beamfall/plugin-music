@@ -26,6 +26,35 @@ func TestParseReleaseType(t *testing.T) {
 	}
 }
 
+func TestReleaseTypeFromMusicBrainz(t *testing.T) {
+	cases := []struct {
+		name      string
+		primary   string
+		secondary []string
+		want      string
+	}{
+		{name: "album primary", primary: "Album", want: ReleaseTypeAlbum},
+		{name: "ep primary", primary: "EP", want: ReleaseTypeEP},
+		{name: "single primary", primary: "Single", want: ReleaseTypeSingle},
+		{name: "album live", primary: "Album", secondary: []string{"Live"}, want: ReleaseTypeLive},
+		{name: "album compilation live", primary: "Album", secondary: []string{"Compilation", "Live"}, want: ReleaseTypeLive},
+		{name: "album soundtrack", primary: "Album", secondary: []string{"Soundtrack"}, want: ReleaseTypeSoundtrack},
+		{name: "single remix", primary: "Single", secondary: []string{"Remix"}, want: ReleaseTypeRemix},
+		{name: "broadcast", primary: "Broadcast", want: ReleaseTypeOther},
+		{name: "empty", primary: "", secondary: nil, want: ""},
+		{name: "bogus", primary: "Bogus", want: ""},
+		{name: "unknown secondary only", primary: "Album", secondary: []string{"Audiobook"}, want: ReleaseTypeAlbum},
+		{name: "empty primary with live", primary: "", secondary: []string{"Live"}, want: ReleaseTypeLive},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ReleaseTypeFromMusicBrainz(tc.primary, tc.secondary); got != tc.want {
+				t.Errorf("ReleaseTypeFromMusicBrainz(%q, %v) = %q, want %q", tc.primary, tc.secondary, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestReleaseTypeGroupsCoverParsedValues(t *testing.T) {
 	seen := map[string]bool{}
 	for _, g := range ReleaseTypeGroups() {

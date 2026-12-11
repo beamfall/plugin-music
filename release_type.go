@@ -87,3 +87,13 @@ func ParseReleaseType(tag string) string {
 	}
 	return ""
 }
+
+// ReleaseTypeFromMusicBrainz maps a MusicBrainz release-group primary type
+// and secondary types to a release type, applying the same precedence rules
+// as ParseReleaseType.
+func ReleaseTypeFromMusicBrainz(primary string, secondary []string) string {
+	parts := make([]string, 0, 1+len(secondary))
+	parts = append(parts, primary)
+	parts = append(parts, secondary...)
+	return ParseReleaseType(strings.Join(parts, ";"))
+}
