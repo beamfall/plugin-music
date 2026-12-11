@@ -143,6 +143,12 @@ func Bundle() sdk.Bundle {
 					// track-artist tags become multiple relations, taken
 					// literally — no "feat." string-splitting.
 					{Name: "appears-on", ToKind: sdk.MediaKindName, Attributes: []string{"credited-as"}},
+					// The artists credited on the release a Track was assigned
+					// from (CORE-3132). Kept apart from appears-on so a
+					// compilation's "Various Artists" credit never reads as a
+					// performance credit; the album links to them as
+					// album-artist.
+					{Name: ReleaseArtistRelation, ToKind: sdk.MediaKindName},
 				},
 			},
 			{
@@ -398,6 +404,7 @@ func Bundle() sdk.Bundle {
 					"thumb":  "https://coverartarchive.org/release/{value}/front-500",
 				},
 			},
+			musicBrainzArtistScraper(),
 			{
 				ID:          "cover-art-archive",
 				DisplayName: sdk.L("Cover Art Archive"),
