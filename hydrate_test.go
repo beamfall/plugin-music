@@ -3,6 +3,7 @@ package music
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -86,6 +87,28 @@ func TestMapSiblingLRCFallback(t *testing.T) {
 	h := MapHydration(nil, audio)
 	if h.Lyrics != "[00:01.00]In the next world war" || h.Sources["lyrics"] != HydrationSourceSidecar {
 		t.Fatalf("sidecar lyrics = %q source = %q", h.Lyrics, h.Sources["lyrics"])
+	}
+}
+
+// CORE-0399: an oversized or symlinked .lrc sidecar is not read.
+func TestMapSiblingLRCRefusesOversizedAndSymlink(t *testing.T) {
+	dir := t.TempDir()
+	big := filepath.Join(dir, "big.flac")
+	if err := os.WriteFile(filepath.Join(dir, "big.lrc"), []byte(strings.Repeat("x", maxSidecarLyricsBytes+1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if h := MapHydration(nil, big); h.Lyrics != "" {
+		t.Fatalf("oversized sidecar read: %d bytes", len(h.Lyrics))
+	}
+	target := filepath.Join(dir, "target.txt")
+	if err := os.WriteFile(target, []byte("[00:01.00]linked"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "link.lrc")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	if h := MapHydration(nil, filepath.Join(dir, "link.flac")); h.Lyrics != "" {
+		t.Fatalf("symlinked sidecar read: %q", h.Lyrics)
 	}
 }
 

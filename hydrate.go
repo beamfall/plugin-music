@@ -1,6 +1,7 @@
 package music
 
 import (
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -290,13 +291,32 @@ func usablePathComponent(value string) bool {
 	return value != "" && value != "." && value != string(filepath.Separator)
 }
 
+// maxSidecarLyricsBytes bounds a .lrc sidecar read; a larger file is skipped.
+const maxSidecarLyricsBytes = 1 << 20
+
+// readSiblingLyrics returns the same-stem .lrc beside path, or "" when it is
+// missing, not a regular file (a symlink included) or larger than
+// maxSidecarLyricsBytes.
 func readSiblingLyrics(path string) string {
 	if path == "" {
 		return ""
 	}
-	stem := strings.TrimSuffix(path, filepath.Ext(path))
-	data, err := os.ReadFile(stem + ".lrc")
+	name := strings.TrimSuffix(path, filepath.Ext(path)) + ".lrc"
+	entry, err := os.Lstat(name)
+	if err != nil || !entry.Mode().IsRegular() || entry.Size() > maxSidecarLyricsBytes {
+		return ""
+	}
+	file, err := os.Open(name) // #nosec G304 -- same-stem sibling of a scanned library file
 	if err != nil {
+		return ""
+	}
+	defer func() { _ = file.Close() }()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(entry, opened) {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxSidecarLyricsBytes+1))
+	if err != nil || len(data) > maxSidecarLyricsBytes {
 		return ""
 	}
 	return strings.TrimSpace(string(data))
