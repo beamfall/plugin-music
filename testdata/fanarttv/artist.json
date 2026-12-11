@@ -1,0 +1,26 @@
+{
+  "name": "Example Artist",
+  "mbid_id": "00000000-0000-4000-8000-000000000001",
+  "artistbackground": [
+    {"id": "101", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/artistbackground/example-background-1.jpg", "likes": "4"},
+    {"id": "102", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/artistbackground/example-background-2.jpg", "likes": "1"}
+  ],
+  "artistthumb": [
+    {"id": "201", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/artistthumb/example-thumb.jpg", "likes": "3"}
+  ],
+  "musiclogo": [
+    {"id": "301", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/musiclogo/example-logo.png", "likes": "0"}
+  ],
+  "hdmusiclogo": [
+    {"id": "401", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/hdmusiclogo/example-hdlogo.png", "likes": "2"}
+  ],
+  "musicbanner": [
+    {"id": "501", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/musicbanner/example-banner.jpg", "likes": "1"}
+  ],
+  "albums": {
+    "00000000-0000-4000-8000-0000000000a1": {
+      "albumcover": [{"id": "601", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/albumcover/example-cover.jpg", "likes": "1"}],
+      "cdart": [{"id": "701", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000001/cdart/example-cdart.png", "likes": "0", "disc": "1", "size": "1000"}]
+    }
+  }
+}

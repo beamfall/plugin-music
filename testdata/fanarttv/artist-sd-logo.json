@@ -1,0 +1,10 @@
+{
+  "name": "Example Artist Two",
+  "mbid_id": "00000000-0000-4000-8000-000000000002",
+  "artistthumb": [
+    {"id": "211", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000002/artistthumb/example-thumb.jpg", "likes": "0"}
+  ],
+  "musiclogo": [
+    {"id": "311", "url": "https://assets.fanart.tv/fanart/music/00000000-0000-4000-8000-000000000002/musiclogo/example-logo.png", "likes": "0"}
+  ]
+}

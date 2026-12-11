@@ -54,7 +54,7 @@ func Bundle() sdk.Bundle {
 				Setup: sdk.LibrarySetupSpec{
 					Kind:    sdk.LibrarySetupFolder,
 					Folders: sdk.LibraryFolderRange{Min: 1},
-					Fields: []sdk.LibrarySetupField{
+					Fields: append([]sdk.LibrarySetupField{
 						{
 							Name:       "lastfm-api-key",
 							Type:       sdk.SetupFieldSecret,
@@ -79,7 +79,7 @@ func Bundle() sdk.Bundle {
 								"fr": "Facultatif. Le secret partagé associé à votre clé. Stocké en écriture seule ; l'envoi vers Last.fm reste désactivé sans les deux.",
 							},
 						},
-					},
+					}, fanartTVCredentialFields()...),
 				},
 			},
 		},
@@ -453,6 +453,7 @@ func Bundle() sdk.Bundle {
 					"thumb": "images.0.thumbnails.500",
 				},
 			},
+			fanartTVArtistScraper(),
 		},
 	}
 }
