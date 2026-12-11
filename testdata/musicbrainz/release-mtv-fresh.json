@@ -1,0 +1,368 @@
+{
+ "artist-credit": [
+  {
+   "artist": {
+    "type-id": "ac897045-5043-3294-969b-187360e45d86",
+    "country": null,
+    "name": "Various Artists",
+    "type": "Other",
+    "sort-name": "Various Artists",
+    "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+    "disambiguation": "add compilations to this artist"
+   },
+   "name": "Various Artists",
+   "joinphrase": ""
+  }
+ ],
+ "id": "8800df06-78c3-433c-98d4-a32f94187a72",
+ "title": "MTV Fresh",
+ "packaging": null,
+ "release-group": {
+  "primary-type-id": "f529b476-6e62-324f-b0aa-1f3e33d313fc",
+  "secondary-types": [
+   "Compilation"
+  ],
+  "first-release-date": "1995",
+  "title": "MTV Fresh",
+  "primary-type": "Album",
+  "id": "c7cb6ecc-2dbe-353f-b819-8ece686d4b8b",
+  "disambiguation": "",
+  "artist-credit": [
+   {
+    "name": "Various Artists",
+    "artist": {
+     "disambiguation": "add compilations to this artist",
+     "id": "89ad4ac3-39f7-470e-963a-56509c546377",
+     "sort-name": "Various Artists",
+     "type": "Other",
+     "name": "Various Artists",
+     "type-id": "ac897045-5043-3294-969b-187360e45d86",
+     "country": null
+    },
+    "joinphrase": ""
+   }
+  ],
+  "secondary-type-ids": [
+   "dd2a21e1-0c00-3729-a7a0-de60b84eb5d1"
+  ]
+ },
+ "barcode": "724383664726",
+ "release-events": [
+  {
+   "date": "1995",
+   "area": {
+    "type": null,
+    "sort-name": "United Kingdom",
+    "id": "8a754a16-0027-3a29-b6d7-2b40ea0481ed",
+    "disambiguation": "",
+    "iso-3166-1-codes": [
+     "GB"
+    ],
+    "type-id": null,
+    "name": "United Kingdom"
+   }
+  }
+ ],
+ "packaging-id": null,
+ "status-id": "4e304316-386d-3409-af2e-78857eec5cfe",
+ "disambiguation": "",
+ "cover-art-archive": {
+  "count": 1,
+  "back": false,
+  "front": true,
+  "artwork": true,
+  "darkened": false
+ },
+ "date": "1995",
+ "text-representation": {
+  "language": "eng",
+  "script": "Latn"
+ },
+ "status": "Official",
+ "media": [
+  {
+   "track-offset": 0,
+   "tracks": [
+    {
+     "recording": {
+      "title": "This Is a Call",
+      "id": "656bc0a1-4506-4a4a-bc1b-924311bd8e1e",
+      "length": 233438,
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "artist": {
+         "sort-name": "Foo Fighters",
+         "type": "Group",
+         "disambiguation": "",
+         "id": "67f66c07-6e61-4026-ade5-7e782fad3a5d",
+         "name": "Foo Fighters",
+         "country": "US",
+         "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+        },
+        "name": "Foo Fighters",
+        "joinphrase": ""
+       }
+      ],
+      "video": false,
+      "first-release-date": "1995-06-19"
+     },
+     "position": 1,
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "artist": {
+        "type": "Group",
+        "sort-name": "Foo Fighters",
+        "id": "67f66c07-6e61-4026-ade5-7e782fad3a5d",
+        "disambiguation": "",
+        "country": "US",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "name": "Foo Fighters"
+       },
+       "name": "Foo Fighters"
+      }
+     ],
+     "length": 234893,
+     "id": "7aa8b5a1-8386-3501-a37f-53067894d6a7",
+     "number": "1",
+     "title": "This Is a Call"
+    },
+    {
+     "position": 2,
+     "recording": {
+      "first-release-date": "1995-07-26",
+      "video": false,
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "artist": {
+         "type": "Person",
+         "sort-name": "Kravitz, Lenny",
+         "disambiguation": "",
+         "id": "0ef3f425-9bd2-4216-9dd2-219d2fe90f1f",
+         "name": "Lenny Kravitz",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "country": "US"
+        },
+        "name": "Lenny Kravitz",
+        "joinphrase": ""
+       }
+      ],
+      "length": 204133,
+      "id": "a73a4270-dee9-4965-b249-e24b9c7ec284",
+      "title": "Rock and Roll Is Dead"
+     },
+     "title": "Rock 'n' Roll Is Dead",
+     "number": "2",
+     "id": "cb55038a-7362-3ae4-82f0-a126dff159bf",
+     "length": 204333,
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "artist": {
+        "id": "0ef3f425-9bd2-4216-9dd2-219d2fe90f1f",
+        "disambiguation": "",
+        "sort-name": "Kravitz, Lenny",
+        "type": "Person",
+        "country": "US",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "name": "Lenny Kravitz"
+       },
+       "name": "Lenny Kravitz"
+      }
+     ]
+    },
+    {
+     "recording": {
+      "id": "d615590b-1546-441d-9703-b3cf88487cbd",
+      "disambiguation": "",
+      "length": 159960,
+      "artist-credit": [
+       {
+        "joinphrase": "",
+        "name": "Weezer",
+        "artist": {
+         "name": "Weezer",
+         "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+         "country": "US",
+         "disambiguation": "American rock band",
+         "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+         "type": "Group",
+         "sort-name": "Weezer"
+        }
+       }
+      ],
+      "title": "Buddy Holly",
+      "first-release-date": "1994-05-10",
+      "video": false
+     },
+     "position": 3,
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "Weezer",
+       "artist": {
+        "country": "US",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "name": "Weezer",
+        "id": "6fe07aa5-fec0-4eca-a456-f29bff451b04",
+        "disambiguation": "American rock band",
+        "type": "Group",
+        "sort-name": "Weezer"
+       }
+      }
+     ],
+     "length": 160066,
+     "id": "bb93e273-f448-35e0-b19a-8570f6e295c4",
+     "title": "Buddy Holly",
+     "number": "3"
+    },
+    {
+     "position": 4,
+     "recording": {
+      "id": "3badc834-a683-4fca-920b-cd5658e6fa47",
+      "length": 239826,
+      "artist-credit": [
+       {
+        "artist": {
+         "sort-name": "Oasis",
+         "type": "Group",
+         "id": "39ab1aed-75e0-4140-bd47-540276886b60",
+         "disambiguation": "Noel & Liam Gallagher",
+         "country": "GB",
+         "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+         "name": "Oasis"
+        },
+        "name": "Oasis",
+        "joinphrase": ""
+       }
+      ],
+      "disambiguation": "",
+      "title": "Roll With It",
+      "first-release-date": "1995-08-14",
+      "video": false
+     },
+     "number": "4",
+     "title": "Roll With It",
+     "artist-credit": [
+      {
+       "joinphrase": "",
+       "name": "Oasis",
+       "artist": {
+        "name": "Oasis",
+        "country": "GB",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+        "disambiguation": "Noel & Liam Gallagher",
+        "id": "39ab1aed-75e0-4140-bd47-540276886b60",
+        "sort-name": "Oasis",
+        "type": "Group"
+       }
+      }
+     ],
+     "length": 240173,
+     "id": "1ff66647-11c1-3261-b67d-55942a6e6fe5"
+    },
+    {
+     "number": "5",
+     "title": "Just",
+     "id": "39dfc1a3-f08d-371e-ac2e-978b3b39072b",
+     "artist-credit": [
+      {
+       "artist": {
+        "type": "Group",
+        "sort-name": "Radiohead",
+        "disambiguation": "",
+        "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+        "name": "Radiohead",
+        "country": "GB",
+        "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b"
+       },
+       "name": "Radiohead",
+       "joinphrase": ""
+      }
+     ],
+     "length": 233693,
+     "position": 5,
+     "recording": {
+      "length": 234093,
+      "disambiguation": "",
+      "artist-credit": [
+       {
+        "joinphrase": "",
+        "name": "Radiohead",
+        "artist": {
+         "name": "Radiohead",
+         "country": "GB",
+         "type-id": "e431f5f6-b5d2-343d-8b36-72607fffb74b",
+         "disambiguation": "",
+         "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+         "sort-name": "Radiohead",
+         "type": "Group"
+        }
+       }
+      ],
+      "id": "e234705a-d068-43d5-a122-cef8f056588e",
+      "title": "Just",
+      "first-release-date": "1994-11-29",
+      "video": false
+     }
+    },
+    {
+     "position": 6,
+     "recording": {
+      "video": false,
+      "first-release-date": "1994-07-01",
+      "title": "A Girl Like You",
+      "length": 237000,
+      "artist-credit": [
+       {
+        "name": "Edwyn Collins",
+        "artist": {
+         "name": "Edwyn Collins",
+         "country": "GB",
+         "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+         "disambiguation": "",
+         "id": "14c0c282-e0c1-46fe-acd1-9a015ba721c5",
+         "sort-name": "Collins, Edwyn",
+         "type": "Person"
+        },
+        "joinphrase": ""
+       }
+      ],
+      "disambiguation": "album version",
+      "id": "eef6c8cf-03cb-489f-86d8-d179d7cedc80"
+     },
+     "number": "6",
+     "title": "A Girl Like You",
+     "id": "937a022b-ca85-309f-974a-ca64bb162d8d",
+     "artist-credit": [
+      {
+       "name": "Edwyn Collins",
+       "artist": {
+        "country": "GB",
+        "type-id": "b6e035f4-3ce9-331c-97df-83397230b0df",
+        "name": "Edwyn Collins",
+        "id": "14c0c282-e0c1-46fe-acd1-9a015ba721c5",
+        "disambiguation": "",
+        "type": "Person",
+        "sort-name": "Collins, Edwyn"
+       },
+       "joinphrase": ""
+      }
+     ],
+     "length": 236333
+    }
+   ],
+   "id": "5d6415c3-650f-3ac5-bee3-1bae7269852d",
+   "track-count": 20,
+   "format-id": "9712d52a-4509-3d4b-a1a2-67c88c643e31",
+   "title": "",
+   "position": 1,
+   "format": "CD"
+  }
+ ],
+ "quality": "normal",
+ "asin": null,
+ "country": "GB"
+}

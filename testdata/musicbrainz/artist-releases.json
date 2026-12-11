@@ -1,0 +1,116 @@
+{
+ "releases": [
+  {
+   "id": "c54bc3ca-118b-461f-9c26-9eb6a206fc1b",
+   "title": "The Bends",
+   "date": "1995-03-13",
+   "country": "GB",
+   "status": "Official",
+   "disambiguation": "Pinkpop edition",
+   "media": [
+    {
+     "position": 1,
+     "format": "CD",
+     "track-count": 12
+    },
+    {
+     "position": 2,
+     "format": "CD",
+     "track-count": 5
+    }
+   ],
+   "release-group": {
+    "id": "b8048f24-c026-3398-b23a-b5e50716cbc7",
+    "title": "The Bends",
+    "primary-type": "Album",
+    "secondary-types": []
+   }
+  },
+  {
+   "id": "8af759be-1495-4cc4-85a7-47edc21fa348",
+   "title": "The Bends",
+   "date": "1995-03-13",
+   "country": "GB",
+   "status": "Official",
+   "disambiguation": "EMI SWINDON, made in Italy, printed in Italy",
+   "media": [
+    {
+     "position": 1,
+     "format": "CD",
+     "track-count": 12
+    }
+   ],
+   "release-group": {
+    "id": "b8048f24-c026-3398-b23a-b5e50716cbc7",
+    "title": "The Bends",
+    "primary-type": "Album",
+    "secondary-types": []
+   }
+  },
+  {
+   "id": "746bf2f6-2ba4-3902-be25-84657182bfdf",
+   "title": "The Bends",
+   "date": "1995-03-13",
+   "country": "GB",
+   "status": "Official",
+   "disambiguation": "repress",
+   "media": [
+    {
+     "position": 1,
+     "format": "12\" Vinyl",
+     "track-count": 12
+    }
+   ],
+   "release-group": {
+    "id": "b8048f24-c026-3398-b23a-b5e50716cbc7",
+    "title": "The Bends",
+    "primary-type": "Album",
+    "secondary-types": []
+   }
+  },
+  {
+   "id": "9a25b959-2a36-32ee-a0ef-d94f050ed4ab",
+   "title": "Drill",
+   "date": "1992-05",
+   "country": "GB",
+   "status": "Official",
+   "disambiguation": "",
+   "media": [
+    {
+     "position": 1,
+     "format": "Vinyl",
+     "track-count": 4
+    }
+   ],
+   "release-group": {
+    "id": "b2246643-115e-3b53-9a96-6d2df930f970",
+    "title": "Drill",
+    "primary-type": "EP",
+    "secondary-types": []
+   }
+  },
+  {
+   "id": "37539a5b-7788-4542-a29c-03eb64f63d93",
+   "title": "Radiohead",
+   "date": "1992",
+   "country": "GB",
+   "status": "Promotion",
+   "disambiguation": "",
+   "media": [
+    {
+     "position": 1,
+     "format": "Cassette",
+     "track-count": 3
+    }
+   ],
+   "release-group": {
+    "id": "59f25ce9-ae14-43c7-a09e-3a911060043a",
+    "title": "Radiohead",
+    "primary-type": "EP",
+    "secondary-types": []
+   }
+  }
+ ],
+ "release-count": 1160,
+ "release-offset": 0
+}

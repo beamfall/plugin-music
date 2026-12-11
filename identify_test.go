@@ -22,13 +22,19 @@ func impliedClass(s sdk.ScraperSpec) string {
 	return s.ImpliedMediaFields["class"]
 }
 
+// manualOnly reports a scraper the host never auto-identifies with: its
+// lookup names {parent}, the release row an operator picks in Assign.
+func manualOnly(s sdk.ScraperSpec) bool {
+	return strings.Contains(s.LookupTemplate, "{parent}") || strings.Contains(s.ItemLookupTemplate, "{parent}")
+}
+
 // searchableScraperForClass mirrors core's scraper selection: the first
-// scraper with a search template and candidate ID path whose implied class
-// equals the parsed class.
+// scraper that is not manual-only, with a search template and candidate ID
+// path, whose implied class equals the parsed class.
 func searchableScraperForClass(t *testing.T, b sdk.Bundle, class string) sdk.ScraperSpec {
 	t.Helper()
 	for _, s := range b.Scrapers {
-		if s.SearchTemplate != "" && s.CandidateIDPath != "" && impliedClass(s) == class {
+		if s.SearchTemplate != "" && s.CandidateIDPath != "" && !manualOnly(s) && impliedClass(s) == class {
 			return s
 		}
 	}
@@ -37,8 +43,9 @@ func searchableScraperForClass(t *testing.T, b sdk.Bundle, class string) sdk.Scr
 }
 
 // TestSearchableScraperImpliesParsedClass pins the CORE-2312 routing: the class
-// the parser assigns is a declared MediaClass, exactly one searchable scraper
-// implies it, and the bundle declares the text field the implied key writes.
+// the parser assigns is a declared MediaClass, exactly one automatic
+// searchable scraper implies it, and the bundle declares the text field the
+// implied key writes. Manual-only Assign sources imply the class too.
 func TestSearchableScraperImpliesParsedClass(t *testing.T) {
 	b := music.Bundle()
 	parsed, ok := music.NewParser().Parse("Radiohead/OK Computer/01 - Airbag.flac", sdk.ParseProbe{})
@@ -50,15 +57,18 @@ func TestSearchableScraperImpliesParsedClass(t *testing.T) {
 	}
 	searchable := 0
 	for _, s := range b.Scrapers {
-		if s.SearchTemplate != "" && s.CandidateIDPath != "" {
+		if s.SearchTemplate == "" || s.CandidateIDPath == "" {
+			continue
+		}
+		if got := impliedClass(s); got != parsed.Class {
+			t.Errorf("searchable scraper %q implies class %q, want %q", s.ID, got, parsed.Class)
+		}
+		if !manualOnly(s) {
 			searchable++
-			if got := impliedClass(s); got != parsed.Class {
-				t.Errorf("searchable scraper %q implies class %q, want %q", s.ID, got, parsed.Class)
-			}
 		}
 	}
 	if searchable != 1 {
-		t.Errorf("searchable scrapers = %d, want 1", searchable)
+		t.Errorf("automatic searchable scrapers = %d, want 1", searchable)
 	}
 	var classField *sdk.FieldSpec
 	for i := range b.MediaFields {

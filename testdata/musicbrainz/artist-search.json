@@ -1,0 +1,30 @@
+{
+ "created": "2026-12-11T00:07:50.567Z",
+ "count": 29,
+ "offset": 0,
+ "artists": [
+  {
+   "id": "a74b1b7f-71a5-4011-9441-d0b5e4122711",
+   "type": "Group",
+   "score": 100,
+   "name": "Radiohead",
+   "sort-name": "Radiohead",
+   "country": "GB"
+  },
+  {
+   "id": "c74f4726-2671-4011-81b6-f70da905c05a",
+   "type": "Group",
+   "score": 64,
+   "name": "On a Friday",
+   "sort-name": "On a Friday",
+   "disambiguation": "pre‐Radiohead group, until 1991"
+  },
+  {
+   "id": "3ecaa799-94ae-45cd-9ad1-bcabae4073e1",
+   "score": 62,
+   "name": "radiohead 3",
+   "sort-name": "radiohead 3",
+   "disambiguation": "Capsmusic LTD. artist"
+  }
+ ]
+}
