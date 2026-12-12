@@ -10,7 +10,7 @@ folders, and this plugin reads each track's embedded tags to build artists, albu
 plays albums in disc and track order, and gives the Library a music home screen. It can import
 your play history from Last.fm, ListenBrainz, or Navidrome, and can keep scrobbling to Last.fm and ListenBrainz as you listen.
 
-It is free and open source under [AGPL-3.0](LICENSE).
+It is free and open source under [AGPL-3.0-only](LICENSE).
 
 ## Features
 
