@@ -33,6 +33,15 @@ func Bundle() sdk.Bundle {
 		SDKFloor:    "0.7.1",
 		SDKCeiling:  "0.7.1",
 		PlayerSpecs: playerSpecs(),
+		Calendar: &sdk.CalendarSpec{
+			Enabled:          true,
+			DateFields:       []string{"release-date"},
+			EntityDateFields: []string{"release-date"},
+			GroupByContainer: true,
+			ArtworkSlot:      "square",
+			CardStyle:        "release",
+			Label:            sdk.L("Releases"),
+		},
 		DisplayName: sdk.LocaleString{"en": "Music", "fr": "Musique"},
 		// A Track is Media — display label only, never a schema
 		// identifier.
