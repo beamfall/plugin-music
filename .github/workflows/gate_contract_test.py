@@ -21,10 +21,10 @@ from workflow_yaml import WorkflowYAMLError, loads as load_workflow_yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/conformance.yml"
 GATE = ROOT / "script/gate.sh"
-CHECKOUT_ACTION = "actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd"
-SETUP_GO_ACTION = "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff"
+CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+SETUP_GO_ACTION = "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5"
 LINT_ACTION = (
-    "golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9"
+    "golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a"
 )
 CONTENTS_READ = {"contents": "read"}
 SDK_IF = "${{ inputs.sdk_ref != '' }}"
