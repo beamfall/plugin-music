@@ -167,6 +167,8 @@ func TestBundleDeclaresExtendedHydrationFields(t *testing.T) {
 		"album-sort": "text", "album-artist-sort": "text", "lyrics": "text",
 		"bpm": "number", "rating": "number", "comment": "text",
 		"musicbrainz-release-group-id": "text",
+		"work": "text", "movement": "text", "movement-number": "number",
+		"conductor": "text", "disc-subtitle": "text",
 	}
 	for name, fieldType := range want {
 		if types[name] != fieldType {
@@ -405,5 +407,28 @@ func TestBundleHomeRows(t *testing.T) {
 	}
 	if suggested[0] != "recently-played" || suggested[1] != "recently-added" {
 		t.Errorf("suggested HomeRows = %v, want [recently-played recently-added]", suggested)
+	}
+}
+
+func TestBundleDeclaresArtistProfileFields(t *testing.T) {
+	b := Bundle()
+	var artist *sdk.EntityKind
+	for i := range b.EntityKinds {
+		if b.EntityKinds[i].Name == "artist" {
+			artist = &b.EntityKinds[i]
+			break
+		}
+	}
+	if artist == nil {
+		t.Fatal("artist EntityKind not found")
+	}
+	types := map[string]string{}
+	for _, field := range artist.Fields {
+		types[field.Name] = field.Type
+	}
+	for _, name := range []string{"biography", "country"} {
+		if got := types[name]; got != "text" {
+			t.Errorf("artist field %q type = %q, want text", name, got)
+		}
 	}
 }

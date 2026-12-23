@@ -102,6 +102,11 @@ type Hydration struct {
 	// Genres are the GENRE tag values (possibly multi-valued).
 	Genres          []string
 	Composer        string
+	Work            string
+	Movement        string
+	MovementNumber  int
+	Conductor       string
+	DiscSubtitle    string
 	ArtistSort      string
 	AlbumSort       string
 	AlbumArtistSort string
@@ -144,7 +149,9 @@ func (h Hydration) Empty() bool {
 	return h.Title == "" && h.Album == "" && h.TrackNumber == 0 && h.DiscNumber == 0 &&
 		h.ReleaseYear == 0 && h.ReleaseDate.IsZero() && len(h.Credits) == 0 &&
 		h.AlbumArtist == "" && len(h.Genres) == 0 &&
-		h.Composer == "" && h.ArtistSort == "" && h.AlbumSort == "" &&
+		h.Composer == "" && h.Work == "" && h.Movement == "" &&
+		h.MovementNumber == 0 && h.Conductor == "" && h.DiscSubtitle == "" &&
+		h.ArtistSort == "" && h.AlbumSort == "" &&
 		h.AlbumArtistSort == "" && h.Lyrics == "" && !h.BPMSet &&
 		!h.RatingSet && !h.ReplayGainTrackGainSet && !h.ReplayGainAlbumGainSet &&
 		!h.ReplayGainTrackPeakSet && !h.ReplayGainAlbumPeakSet &&
@@ -191,6 +198,11 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 	h.AlbumArtistMBID = firstTagValue(lookup, "musicbrainz_albumartistid", "musicbrainz album artist id")
 	h.Genres = decodeGenres(splitTagValues(firstTagValue(lookup, "genre")))
 	h.Composer = firstTagValue(lookup, "composer", "tcom", "writer", "©wrt")
+	h.Work = firstTagValue(lookup, "work", "grp1", "©wrk")
+	h.Movement = firstTagValue(lookup, "movement", "movementname", "movement_name", "mvnm", "©mvn")
+	h.MovementNumber = leadingInt(firstTagValue(lookup, "movementnumber", "movement_number", "mvin", "©mvi", "movementindex"))
+	h.Conductor = firstTagValue(lookup, "conductor", "tpe3", "©con")
+	h.DiscSubtitle = firstTagValue(lookup, "discsubtitle", "disc_subtitle", "tsst", "setsubtitle", "set_subtitle")
 	h.ArtistSort = firstTagValue(lookup, "artistsort", "artist_sort", "sort_artist", "tsop", "soar")
 	h.AlbumSort = firstTagValue(lookup, "albumsort", "album_sort", "sort_album", "tsoa", "soal")
 	h.AlbumArtistSort = firstTagValue(lookup, "albumartistsort", "album_artist_sort", "sort_album_artist", "tso2", "soaa")

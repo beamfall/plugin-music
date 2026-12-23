@@ -357,3 +357,64 @@ func TestMapHydrationReplayGain(t *testing.T) {
 		t.Errorf("invalid ReplayGain tags should not be set: %+v", bad)
 	}
 }
+
+func TestMapClassicalAndBoxSetTags(t *testing.T) {
+	vorbis := MapHydration(map[string]string{
+		"WORK":           "Symphony No. 9 in D minor, Op. 125",
+		"MOVEMENT":       "Allegro ma non troppo, un poco maestoso",
+		"MOVEMENTNUMBER": "1/4",
+		"CONDUCTOR":      "Herbert von Karajan",
+		"DISCSUBTITLE":   "The Early Recordings",
+	}, "track.flac")
+	if vorbis.Work != "Symphony No. 9 in D minor, Op. 125" ||
+		vorbis.Movement != "Allegro ma non troppo, un poco maestoso" ||
+		vorbis.MovementNumber != 1 ||
+		vorbis.Conductor != "Herbert von Karajan" ||
+		vorbis.DiscSubtitle != "The Early Recordings" {
+		t.Fatalf("vorbis classical/box-set tags = %+v", vorbis)
+	}
+	if vorbis.Empty() {
+		t.Fatalf("vorbis classical/box-set Hydration reported Empty() = true")
+	}
+
+	id3 := MapHydration(map[string]string{
+		"GRP1": "Goldberg Variations, BWV 988",
+		"MVNM": "Aria",
+		"MVIN": "01/32",
+		"TPE3": "Glenn Gould",
+		"TSST": "1955 Studio Recording",
+	}, "track.mp3")
+	if id3.Work != "Goldberg Variations, BWV 988" ||
+		id3.Movement != "Aria" ||
+		id3.MovementNumber != 1 ||
+		id3.Conductor != "Glenn Gould" ||
+		id3.DiscSubtitle != "1955 Studio Recording" {
+		t.Fatalf("ID3 classical/box-set tags = %+v", id3)
+	}
+
+	mp4 := MapHydration(map[string]string{
+		"©wrk": "Cello Suite No. 1 in G major, BWV 1007",
+		"©mvn": "Prélude",
+		"©mvi": "1",
+		"©con": "Mstislav Rostropovich",
+	}, "track.m4a")
+	if mp4.Work != "Cello Suite No. 1 in G major, BWV 1007" ||
+		mp4.Movement != "Prélude" ||
+		mp4.MovementNumber != 1 ||
+		mp4.Conductor != "Mstislav Rostropovich" {
+		t.Fatalf("MP4 classical tags = %+v", mp4)
+	}
+
+	// Each individual field marks Hydration non-empty.
+	for _, tc := range []map[string]string{
+		{"WORK": "W"},
+		{"MOVEMENT": "M"},
+		{"MOVEMENTNUMBER": "2"},
+		{"CONDUCTOR": "C"},
+		{"TSST": "Disc 1"},
+	} {
+		if h := MapHydration(tc, "track.flac"); h.Empty() {
+			t.Errorf("MapHydration(%v) reported Empty() = true", tc)
+		}
+	}
+}
