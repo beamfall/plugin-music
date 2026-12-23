@@ -28,11 +28,12 @@ import (
 // kind-to-kind Album→Artist relation (from the ALBUMARTIST tag).
 func Bundle() sdk.Bundle {
 	return sdk.Bundle{
-		ID:          PluginID,
-		Version:     "0.1.5",
-		SDKFloor:    "0.7.1",
-		SDKCeiling:  "0.7.1",
-		PlayerSpecs: playerSpecs(),
+		ID:             PluginID,
+		Version:        "0.1.5",
+		SDKFloor:       "0.7.1",
+		SDKCeiling:     "0.7.1",
+		PlayerSpecs:    playerSpecs(),
+		FileManagement: fileManagementSpec(),
 		Calendar: &sdk.CalendarSpec{
 			Enabled:          true,
 			DateFields:       []string{"release-date"},
