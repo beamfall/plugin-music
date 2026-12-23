@@ -18,18 +18,15 @@ import (
 // dispatches here.
 const NavidromeImporterID = "navidrome"
 
-const (
-	maxNavidromeExpandedItems = 100_000
-	navidromeCancelInterval   = 256
-)
+const maxNavidromeItems = 100_000
 
 // ErrNavidromeInvalidCount identifies a play_count that is present but is not
 // a canonical non-negative base-10 integer.
 var ErrNavidromeInvalidCount = errors.New("navidrome import: invalid play_count")
 
-// ErrNavidromeExpansionLimit identifies an export whose declared playlists
-// and plays would expand beyond the fixed per-source item limit.
-var ErrNavidromeExpansionLimit = errors.New("navidrome import: expansion exceeds 100,000 items")
+// ErrNavidromeExpansionLimit caps playlists, members and positive play rows
+// combined. A play count never determines the number of allocated records.
+var ErrNavidromeExpansionLimit = errors.New("navidrome import: exceeds 100,000 items")
 
 // errNotNavidromeJSON is returned when the trimmed payload does not start with
 // '{' — the input is not the top-level export object (e.g. an HTML error page
@@ -125,15 +122,6 @@ func navidromeSelectedCategories(selected []string) []string {
 	return categories
 }
 
-// navidromeExport is the top-level shape of a Navidrome export: the
-// operator's playlists (name + ordered track list) and per-track play
-// history (play count + last played), matching Navidrome's own data model
-// (playlist/playlist_tracks and media_file.play_count/play_date).
-type navidromeExport struct {
-	Playlists []navidromePlaylist `json:"playlists"`
-	Plays     []navidromePlay     `json:"plays"`
-}
-
 type navidromePlaylist struct {
 	ID     string              `json:"id"`
 	Name   string              `json:"name"`
@@ -157,17 +145,14 @@ type navidromePlay struct {
 	MBID       string             `json:"mbid"`
 }
 
-type navidromePlayCount struct {
-	value   int
-	present bool
-}
+type navidromePlayCount int
 
 func validateNavidromeStream(ctx context.Context, path string, categories []string) error {
 	total := 0
 	var onPlaylist func(navidromePlaylist) error
 	if categorySelected(categories, sdk.CategoryCollections) {
 		onPlaylist = func(p navidromePlaylist) error {
-			if 1+len(p.Tracks) > maxNavidromeExpandedItems-total {
+			if 1+len(p.Tracks) > maxNavidromeItems-total {
 				return ErrNavidromeExpansionLimit
 			}
 			total += 1 + len(p.Tracks)
@@ -177,13 +162,13 @@ func validateNavidromeStream(ctx context.Context, path string, categories []stri
 	var onPlay func(navidromePlay) error
 	if categorySelected(categories, sdk.CategoryWatchState) {
 		onPlay = func(play navidromePlay) error {
-			if !play.PlayCount.present {
+			if !play.hasPlays() {
 				return nil
 			}
-			if play.PlayCount.value > maxNavidromeExpandedItems-total {
+			if total >= maxNavidromeItems {
 				return ErrNavidromeExpansionLimit
 			}
-			total += play.PlayCount.value
+			total++
 			return nil
 		}
 	}
@@ -202,12 +187,7 @@ func streamNavidromePlays(ctx context.Context, path string, pager *musicPageEmit
 		if !ok {
 			return nil
 		}
-		for range play.PlayCount.value {
-			if err := pager.add(item); err != nil {
-				return err
-			}
-		}
-		return nil
+		return pager.add(item)
 	})
 }
 
@@ -349,7 +329,7 @@ func decodeNavidromePlaylist(ctx context.Context, decoder *json.Decoder) (navidr
 				if err := ctx.Err(); err != nil {
 					return navidromePlaylist{}, err
 				}
-				if len(playlist.Tracks) >= maxNavidromeExpandedItems-1 {
+				if len(playlist.Tracks) >= maxNavidromeItems-1 {
 					return navidromePlaylist{}, ErrNavidromeExpansionLimit
 				}
 				var track navidromeTrackRef
@@ -406,7 +386,6 @@ func visitNavidromePlays(
 }
 
 func (c *navidromePlayCount) UnmarshalJSON(raw []byte) error {
-	c.present = true
 	if len(raw) == 0 {
 		return ErrNavidromeInvalidCount
 	}
@@ -425,20 +404,15 @@ func (c *navidromePlayCount) UnmarshalJSON(raw []byte) error {
 	if count > maxInt {
 		return ErrNavidromeInvalidCount
 	}
-	if count > maxNavidromeExpandedItems {
-		return ErrNavidromeExpansionLimit
-	}
-	c.value = int(count)
+	*c = navidromePlayCount(count)
 	return nil
 }
 
 // ParseNavidromeJSON reads a Navidrome export (`{"playlists": [...], "plays":
 // [...]}`) and returns one sdk.ForeignItem per playlist (an
 // sdk.SmartCollection static snapshot — collections membership rules are not
-// yet importable) and one sdk.ForeignItem per play (an
-// sdk.ScrobbleRecord) for each of a track's recorded plays, so a track with
-// play_count N contributes N foreign items and the handler's play tally
-// aggregates them back to N. A payload that does not start with '{' (e.g. an
+// yet importable) and one sdk.ScrobbleRecord per identified track row with
+// a positive play_count. A payload that does not start with '{' (e.g. an
 // HTML error page saved as .json) returns errNotNavidromeJSON rather than a
 // silent empty result.
 //
@@ -475,7 +449,6 @@ func parseNavidromeJSON(ctx context.Context, r io.Reader, categories []string) (
 	}
 	collections := categorySelected(categories, sdk.CategoryCollections)
 	watchState := categorySelected(categories, sdk.CategoryWatchState)
-	var export navidromeExport
 	// Ignore unselected categories before decoding counts and track lists.
 	var selected struct {
 		Playlists json.RawMessage `json:"playlists"`
@@ -484,14 +457,15 @@ func parseNavidromeJSON(ctx context.Context, r io.Reader, categories []string) (
 	if err := json.Unmarshal(raw, &selected); err != nil {
 		return nil, err
 	}
+	items := make([]sdk.ForeignItem, 0)
+	total := 0
 	if collections && len(selected.Playlists) > 0 {
-		total := 0
 		err := visitNavidromePlaylists(ctx, json.NewDecoder(bytes.NewReader(selected.Playlists)), func(p navidromePlaylist) error {
 			total += 1 + len(p.Tracks)
-			if total > maxNavidromeExpandedItems {
+			if total > maxNavidromeItems {
 				return ErrNavidromeExpansionLimit
 			}
-			export.Playlists = append(export.Playlists, p)
+			items = append(items, p.toForeignItem())
 			return nil
 		})
 		if err != nil {
@@ -499,89 +473,26 @@ func parseNavidromeJSON(ctx context.Context, r io.Reader, categories []string) (
 		}
 	}
 	if watchState && len(selected.Plays) > 0 {
-		if err := json.Unmarshal(selected.Plays, &export.Plays); err != nil {
+		err := visitNavidromePlays(ctx, json.NewDecoder(bytes.NewReader(selected.Plays)), func(play navidromePlay) error {
+			item, ok := play.toForeignItem()
+			if !ok {
+				return nil
+			}
+			if total >= maxNavidromeItems {
+				return ErrNavidromeExpansionLimit
+			}
+			total++
+			items = append(items, item)
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-
-	if _, err := navidromeExpandedCount(export); err != nil {
-		return nil, err
-	}
-	capacity := navidromeOutputCount(export, collections, watchState)
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	items := make([]sdk.ForeignItem, 0, capacity)
-	if collections {
-		for _, playlist := range export.Playlists {
-			items = append(items, playlist.toForeignItem())
-			if err := navidromeEmissionCanceled(ctx, len(items)); err != nil {
-				return nil, err
-			}
-		}
-	}
-	if watchState {
-		for _, play := range export.Plays {
-			item, ok := play.toForeignItem()
-			if !ok {
-				continue
-			}
-			for range play.PlayCount.value {
-				items = append(items, item)
-				if err := navidromeEmissionCanceled(ctx, len(items)); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
 	return items, nil
-}
-
-func navidromeExpandedCount(export navidromeExport) (int, error) {
-	total := len(export.Playlists)
-	for _, playlist := range export.Playlists {
-		total += len(playlist.Tracks)
-	}
-	if total > maxNavidromeExpandedItems {
-		return 0, ErrNavidromeExpansionLimit
-	}
-	for _, play := range export.Plays {
-		if !play.PlayCount.present {
-			continue
-		}
-		count := play.PlayCount.value
-		if count > maxNavidromeExpandedItems-total {
-			return 0, ErrNavidromeExpansionLimit
-		}
-		total += count
-	}
-	return total, nil
-}
-
-func navidromeOutputCount(export navidromeExport, collections, watchState bool) int {
-	total := 0
-	if collections {
-		total = len(export.Playlists)
-	}
-	if !watchState {
-		return total
-	}
-	for _, play := range export.Plays {
-		if !play.PlayCount.present {
-			continue
-		}
-		if play.hasIdentity() {
-			total += play.PlayCount.value
-		}
-	}
-	return total
 }
 
 func categorySelected(categories []string, wanted string) bool {
@@ -591,13 +502,6 @@ func categorySelected(categories []string, wanted string) bool {
 		}
 	}
 	return false
-}
-
-func navidromeEmissionCanceled(ctx context.Context, emitted int) error {
-	if emitted%navidromeCancelInterval != 0 {
-		return nil
-	}
-	return ctx.Err()
 }
 
 func (p navidromePlaylist) toForeignItem() sdk.ForeignItem {
@@ -632,27 +536,25 @@ func (p navidromePlaylist) toForeignItem() sdk.ForeignItem {
 	}
 }
 
-func (p navidromePlay) hasIdentity() bool {
-	return strings.TrimSpace(p.Artist) != "" || strings.TrimSpace(p.Track) != ""
+func (p navidromePlay) hasPlays() bool {
+	// SDK zero means one legacy event. Navidrome zero means no plays.
+	return p.PlayCount > 0 && (strings.TrimSpace(p.Artist) != "" || strings.TrimSpace(p.Track) != "" || firstValidMBID(p.MBID) != "")
 }
 
-// toForeignItem builds the value appended PlayCount times. A row missing both
-// artist and track contributes nothing.
 func (p navidromePlay) toForeignItem() (sdk.ForeignItem, bool) {
-	artist := strings.TrimSpace(p.Artist)
-	track := strings.TrimSpace(p.Track)
-	if artist == "" && track == "" {
+	if !p.hasPlays() {
 		return sdk.ForeignItem{}, false
 	}
 	scrobble := sdk.ScrobbleRecord{
-		Present:  true,
-		Artist:   artist,
-		Track:    track,
-		Album:    strings.TrimSpace(p.Album),
-		PlayedAt: parseNavidromeTime(p.LastPlayed),
+		Present:   true,
+		Artist:    strings.TrimSpace(p.Artist),
+		Track:     strings.TrimSpace(p.Track),
+		PlayCount: int(p.PlayCount),
+		Album:     strings.TrimSpace(p.Album),
+		PlayedAt:  parseNavidromeTime(p.LastPlayed),
 	}
 	var externalIDs []sdk.ExternalID
-	if mbid := strings.TrimSpace(p.MBID); mbid != "" {
+	if mbid := firstValidMBID(p.MBID); mbid != "" {
 		externalIDs = []sdk.ExternalID{{Scheme: recordingMBIDScheme, Value: mbid}}
 	}
 	return sdk.ForeignItem{Scrobble: scrobble, ExternalIDs: externalIDs}, true
