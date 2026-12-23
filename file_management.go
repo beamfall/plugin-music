@@ -41,10 +41,14 @@ func fileManagementSpec() *sdk.FileManagementSpec {
 				RenameWithMedia: true,
 			},
 			{
-				Kind:       "artwork",
-				MatchMode:  "folder-fixed",
-				FixedNames: []string{"cover", "folder", "front", "back"},
-				Extensions: []string{"jpg", "jpeg", "png", "webp"},
+				Kind:      "artwork",
+				MatchMode: "folder-fixed",
+				FixedNames: []string{
+					"cover.jpg", "cover.jpeg", "cover.png", "cover.webp",
+					"folder.jpg", "folder.jpeg", "folder.png", "folder.webp",
+					"front.jpg", "front.jpeg", "front.png", "front.webp",
+					"back.jpg", "back.jpeg", "back.png", "back.webp",
+				},
 			},
 			{
 				Kind:         "auxiliary",
