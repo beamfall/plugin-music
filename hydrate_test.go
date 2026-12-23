@@ -452,3 +452,11 @@ func TestMapHydrationPositionalMBIDAndScalarListenBrainz(t *testing.T) {
 		t.Errorf("ArtistMBID = %q, want scalar %q", h.ArtistMBID, u1)
 	}
 }
+
+func TestRatingOneIsOneStar(t *testing.T) {
+	for raw, want := range map[string]float64{"1": 1, "0.6": 3, "2": 2} {
+		if got := MapHydration(map[string]string{"rating": raw}, "/x.flac").Rating; got != want {
+			t.Errorf("rating %q = %v, want %v", raw, got, want)
+		}
+	}
+}

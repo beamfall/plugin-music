@@ -108,10 +108,7 @@ func TestIdentifyTaggedTrackSearchesRecordings(t *testing.T) {
 		map[string]any{"id": "rec-airbag-other", "title": "Airbag", "first-release-date": "2015"},
 	}}
 	lookupDoc := map[string]any{"id": "rec-airbag-1997", "title": "Airbag", "first-release-date": "1997-05-21",
-		"releases": []any{
-			map[string]any{"id": "no-front", "cover-art-archive": map[string]any{"front": false}},
-			map[string]any{"id": "rel-ok-computer", "title": "OK Computer", "cover-art-archive": map[string]any{"front": true}},
-		},
+		"releases": []any{map[string]any{"id": "rel-ok-computer", "title": "OK Computer"}},
 		"artist-credit": []any{map[string]any{"name": "Radiohead",
 			"artist": map[string]any{"id": "artist-radiohead", "name": "Radiohead", "sort-name": "Radiohead"}}}}
 
@@ -160,11 +157,6 @@ func TestIdentifyTaggedTrackSearchesRecordings(t *testing.T) {
 		if got != want {
 			t.Errorf("%s artwork = %q, want %q", slot, got, want)
 		}
-	}
-	lookupDoc["releases"] = []any{map[string]any{"id": "unknown"}}
-	noFront := sdktest.CompileScraperTrace(spec, sdktest.TraceInput{ID: "rec-airbag-1997", LookupDoc: lookupDoc})
-	if len(noFront.Artwork) != 0 {
-		t.Fatalf("unconfirmed artwork: %v", noFront.Artwork)
 	}
 }
 

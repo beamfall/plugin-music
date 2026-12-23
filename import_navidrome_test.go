@@ -562,3 +562,10 @@ func TestNavidromeValidatesOnlySelectedCategories(t *testing.T) {
 		t.Fatalf("Items differs from Stream: %+v, %v", items, err)
 	}
 }
+
+func TestParseNavidromeJSONNullTracksIsEmpty(t *testing.T) {
+	got, err := ParseNavidromeJSON(strings.NewReader(`{"playlists":[{"name":"Empty","tracks":null}]}`))
+	if err != nil || len(got) != 1 || len(got[0].SmartCollection.CurrentMembers) != 0 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}

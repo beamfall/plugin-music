@@ -217,8 +217,11 @@ func TestFallbackTitle(t *testing.T) {
 
 func TestParseYearInArtistAndRemaster(t *testing.T) {
 	for path, title := range map[string]string{
-		"01 - The 1975 - Chocolate.flac":  "Chocolate",
-		"02 - Money - 2011 Remaster.flac": "Money - 2011 Remaster",
+		"01 - The 1975 - Chocolate.flac":    "Chocolate",
+		"02 - Money - 2011 Remaster.flac":   "Money - 2011 Remaster",
+		"02 - Money - Remaster 2011.flac":   "Money - Remaster 2011",
+		"02 - Money - Remastered 2011.flac": "Money - Remastered 2011",
+		"02 - Money (Remastered 2011).flac": "Money (Remastered 2011)",
 	} {
 		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
 		if !ok || got.Title != title || got.Year != 0 {

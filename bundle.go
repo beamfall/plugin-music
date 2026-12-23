@@ -528,11 +528,13 @@ func Bundle() sdk.Bundle {
 				},
 				// MusicBrainz serves no images itself. A recording carries
 				// its releases (inc=releases on lookup; inline on search
-				// results), so the first release reporting front art supplies Cover
-				// Art Archive front-cover URLs for the Track.
+				// results), so the first release's MBID renders into Cover
+				// Art Archive front-cover URLs for the Track. Recording responses
+				// carry no cover-art-archive object on their releases, so front
+				// art cannot be confirmed here.
 				ArtworkMap: map[string]string{
-					"poster": "releases[cover-art-archive.front=true].id",
-					"thumb":  "releases[cover-art-archive.front=true].id",
+					"poster": "releases.0.id",
+					"thumb":  "releases.0.id",
 				},
 				ArtworkURLTemplates: map[string]string{
 					"poster": "https://coverartarchive.org/release/{value}/front",

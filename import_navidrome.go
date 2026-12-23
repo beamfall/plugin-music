@@ -321,6 +321,10 @@ func decodeNavidromePlaylist(ctx context.Context, decoder *json.Decoder) (navidr
 				return navidromePlaylist{}, errDuplicateJSONKey
 			}
 			start, err := decoder.Token()
+			if err == nil && start == nil {
+				playlist.Tracks = []navidromeTrackRef{}
+				break
+			}
 			if err != nil || start != json.Delim('[') {
 				return navidromePlaylist{}, errors.New("navidrome import: tracks is not an array")
 			}

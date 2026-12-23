@@ -531,7 +531,7 @@ func parseNormalizedRating(lookup map[string]string) (float64, bool) {
 			return 0, false
 		}
 		switch {
-		case v <= 1:
+		case v < 1:
 			return v * 5, true
 		case v <= 5:
 			return v, true
