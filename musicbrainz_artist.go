@@ -98,6 +98,9 @@ func musicBrainzArtistScraper() sdk.ScraperSpec {
 					"musicbrainz-id": "artist.id",
 					"sort-name":      "artist.sort-name",
 				},
+				RelationAttributeMap: map[string]string{
+					"credited-as": "name",
+				},
 			},
 			{
 				// The release's credited artists ("Various Artists" on a

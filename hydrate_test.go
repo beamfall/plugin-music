@@ -315,3 +315,45 @@ func TestDecideHydrationWriteCountsWritesOnlyOnChange(t *testing.T) {
 		t.Fatalf("a moved fingerprint must write exactly once: writes = %d, want 2", writes)
 	}
 }
+
+func TestMapHydrationReplayGain(t *testing.T) {
+	h := MapHydration(map[string]string{
+		"REPLAYGAIN_TRACK_GAIN": "-6.52 dB",
+		"replaygain album gain": "+1.25dB",
+		"replaygain_track_peak": "0.988525",
+		"replaygain-album-peak": "1.0",
+	}, "/music/Artist/Album/01 - Track.flac")
+
+	if !h.ReplayGainTrackGainSet || h.ReplayGainTrackGain != -6.52 {
+		t.Errorf("ReplayGainTrackGain = (%v, %v), want (-6.52, true)", h.ReplayGainTrackGain, h.ReplayGainTrackGainSet)
+	}
+	if !h.ReplayGainAlbumGainSet || h.ReplayGainAlbumGain != 1.25 {
+		t.Errorf("ReplayGainAlbumGain = (%v, %v), want (1.25, true)", h.ReplayGainAlbumGain, h.ReplayGainAlbumGainSet)
+	}
+	if !h.ReplayGainTrackPeakSet || h.ReplayGainTrackPeak != 0.988525 {
+		t.Errorf("ReplayGainTrackPeak = (%v, %v), want (0.988525, true)", h.ReplayGainTrackPeak, h.ReplayGainTrackPeakSet)
+	}
+	if !h.ReplayGainAlbumPeakSet || h.ReplayGainAlbumPeak != 1.0 {
+		t.Errorf("ReplayGainAlbumPeak = (%v, %v), want (1.0, true)", h.ReplayGainAlbumPeak, h.ReplayGainAlbumPeakSet)
+	}
+
+	// Zero gain is valid and marks Hydration non-empty.
+	zero := MapHydration(map[string]string{
+		"replaygain_track_gain": "+0.00 dB",
+	}, "track.flac")
+	if !zero.ReplayGainTrackGainSet || zero.ReplayGainTrackGain != 0 {
+		t.Errorf("zero ReplayGainTrackGain = (%v, %v), want (0, true)", zero.ReplayGainTrackGain, zero.ReplayGainTrackGainSet)
+	}
+	if zero.Empty() {
+		t.Errorf("Hydration with ReplayGainTrackGainSet=true reported Empty() = true")
+	}
+
+	// Invalid ReplayGain values are ignored.
+	bad := MapHydration(map[string]string{
+		"replaygain_track_gain": "not-a-number dB",
+		"replaygain_track_peak": "NaN",
+	}, "track.flac")
+	if bad.ReplayGainTrackGainSet || bad.ReplayGainTrackPeakSet {
+		t.Errorf("invalid ReplayGain tags should not be set: %+v", bad)
+	}
+}

@@ -311,3 +311,77 @@ func TestBundleCalendarDeclaration(t *testing.T) {
 		t.Fatalf("DateFields = %v, want [release-date]", b.Calendar.DateFields)
 	}
 }
+
+func TestBundleReplayGainMediaFields(t *testing.T) {
+	types := map[string]string{}
+	for _, field := range Bundle().MediaFields {
+		types[field.Name] = field.Type
+	}
+	for _, name := range []string{
+		"replaygain-track-gain",
+		"replaygain-album-gain",
+		"replaygain-track-peak",
+		"replaygain-album-peak",
+	} {
+		if types[name] != "number" {
+			t.Errorf("field %q type = %q, want number", name, types[name])
+		}
+	}
+}
+
+func TestBundleLockableMediaFieldsAndSubtitle(t *testing.T) {
+	b := Bundle()
+	if err := sdk.ValidateBundle(b); err != nil {
+		t.Fatalf("ValidateBundle: %v", err)
+	}
+	if len(b.LockableMediaFields) == 0 {
+		t.Fatal("LockableMediaFields is empty")
+	}
+	if len(b.MediaSubtitle) != 1 || b.MediaSubtitle[0]["en"] != "{album}" {
+		t.Errorf("MediaSubtitle = %+v, want [{en:{album}}]", b.MediaSubtitle)
+	}
+}
+
+func TestBundleArtistDetailHasAlbumsSection(t *testing.T) {
+	b := Bundle()
+	var artistDetail *sdk.LayoutSpec
+	for i := range b.Layouts {
+		if b.Layouts[i].ID == "artist-detail" {
+			artistDetail = &b.Layouts[i]
+			break
+		}
+	}
+	if artistDetail == nil {
+		t.Fatal("artist-detail layout not found")
+	}
+	var foundAlbums bool
+	for _, sec := range artistDetail.Sections {
+		if sec.ID == "artist-albums" && sec.Source.Kind == "entity-items" && sec.Source.EntityKind == "album" {
+			foundAlbums = true
+		}
+	}
+	if !foundAlbums {
+		t.Errorf("artist-detail layout missing artist-albums section: %+v", artistDetail.Sections)
+	}
+}
+
+func TestBundleAppearsOnRelationAttributeMap(t *testing.T) {
+	b := Bundle()
+	for _, scraper := range b.Scrapers {
+		if scraper.ID != "musicbrainz" && scraper.ID != MusicBrainzArtistScraperID {
+			continue
+		}
+		var checked bool
+		for _, em := range scraper.EntityMaps {
+			if em.Relation == "appears-on" {
+				checked = true
+				if got := em.RelationAttributeMap["credited-as"]; got != "name" {
+					t.Errorf("%s appears-on RelationAttributeMap[credited-as] = %q, want name", scraper.ID, got)
+				}
+			}
+		}
+		if !checked {
+			t.Errorf("%s missing appears-on EntityMap", scraper.ID)
+		}
+	}
+}
