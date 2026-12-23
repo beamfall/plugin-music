@@ -259,3 +259,18 @@ func TestParseYearBeforeTagsAndQualifiers(t *testing.T) {
 		}
 	}
 }
+
+func TestParseBracketedYearBeforeLooseText(t *testing.T) {
+	for _, path := range []string{
+		"Artist - Title (2004) FLAC.mp3",
+		"Title (2004) 320kbps.mp3",
+		"Title (2004) feat. X.mp3",
+		"Title (2004) - Live.mp3",
+		"Title_(2004)_FLAC.mp3",
+	} {
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != "Title" || got.Year != 2004 {
+			t.Errorf("Parse(%q) = %q (%d), %v", path, got.Title, got.Year, ok)
+		}
+	}
+}
