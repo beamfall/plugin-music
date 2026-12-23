@@ -1,6 +1,7 @@
 package music
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -471,5 +472,13 @@ func TestMP4AdvisoryIsNotAStarRating(t *testing.T) {
 	}
 	if h := MapHydration(map[string]string{"major_brand": "M4A ", "rating": "80"}, "/x.m4a"); h.Rating != 4 {
 		t.Errorf("freeform MP4 rating = %v, want 4", h.Rating)
+	}
+}
+
+func TestRatingWithItsOwnScale(t *testing.T) {
+	for raw, want := range map[string]float64{"196/255": 196.0 / 255 * 5, "3/5": 3, "8/10": 4} {
+		if got := MapHydration(map[string]string{"rating": raw}, "/x.flac").Rating; math.Abs(got-want) > 1e-9 {
+			t.Errorf("rating %q = %v, want %v", raw, got, want)
+		}
 	}
 }

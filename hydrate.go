@@ -537,6 +537,12 @@ func parseNormalizedRating(lookup map[string]string) (float64, bool) {
 		if !ok || v <= 0 {
 			return 0, false
 		}
+		// "196/255" states its own scale.
+		if _, scale, found := strings.Cut(raw, "/"); found {
+			if max, ok := parseTagNumber(scale); ok && max > 0 {
+				return min(v/max, 1) * 5, true
+			}
+		}
 		switch {
 		case v < 1:
 			return v * 5, true

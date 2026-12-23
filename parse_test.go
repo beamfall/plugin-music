@@ -246,3 +246,16 @@ func TestSplitYearProtectsBracketedAndLeadingYears(t *testing.T) {
 		}
 	}
 }
+
+func TestParseYearBeforeTagsAndQualifiers(t *testing.T) {
+	for path, title := range map[string]string{
+		"01 - Song (1999) [FLAC].flac":   "Song",
+		"01 - Song (1999) (Live).flac":   "Song (Live)",
+		"01 - Song [1999] [320kbps].mp3": "Song",
+	} {
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != title || got.Year != 1999 {
+			t.Errorf("Parse(%q) = %q (%d), %v; want %q (1999)", path, got.Title, got.Year, ok, title)
+		}
+	}
+}

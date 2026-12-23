@@ -38,7 +38,10 @@ var (
 	reTrackPrefix = regexp.MustCompile(`^(?:(\d{1,2})[-.])?(\d{1,3})(?:[.\-)]|\s)+`)
 	// A 4-digit year token (1900–2099 range-guarded in code), optionally
 	// parenthesized or bracketed — some rips fold the album year into the filename.
-	reYear            = regexp.MustCompile(`(?:[(\[]\s*)?\b(19\d{2}|20\d{2})\b\s*[)\]]?\s*$`)
+	reYear = regexp.MustCompile(`(?:[(\[]\s*)?\b(19\d{2}|20\d{2})\b\s*[)\]]?\s*$`)
+	// A bracketed year followed only by bracketed tags or qualifiers.
+	reBracketYear     = regexp.MustCompile(`[(\[]\s*(19\d{2}|20\d{2})\s*[)\]]((?:\s*[(\[][^()\[\]]*[)\]])+)\s*$`)
+	reFormatTag       = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:flac|mp3|aac|alac|ogg|wav|cd|web|vinyl|\d{2,4}\s*k(?:bps)?|\d{2}\s*-?\s*bit)\s*[)\]]`)
 	reRemasterLead    = regexp.MustCompile(`(?i)\bremaster(?:ed)?\s*$`)
 	reRemaster        = regexp.MustCompile(`(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$`)
 	reDiscFolder      = regexp.MustCompile(`(?i)^(?:cd|disc)\s*0*(\d{1,2})$`)
@@ -169,6 +172,9 @@ func stripTrackPrefix(name string) (rest string, disc, track int) {
 // a folded copy would mis-slice raw or panic — and the pattern is all digits
 // and punctuation, so folding buys nothing anyway.
 func splitYear(raw string) (title string, year int) {
+	if m := reBracketYear.FindStringSubmatchIndex(raw); m != nil && !reRemasterLead.MatchString(raw[:m[0]]) {
+		return raw[:m[0]] + strings.TrimSpace(reFormatTag.ReplaceAllString(raw[m[4]:m[5]], "")), atoi(raw[m[2]:m[3]])
+	}
 	loc := reYear.FindStringSubmatchIndex(raw)
 	if loc == nil {
 		return raw, 0
