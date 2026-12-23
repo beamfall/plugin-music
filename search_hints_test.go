@@ -25,14 +25,29 @@ func TestParseSearchHints(t *testing.T) {
 	}
 	want := map[string]string{
 		"recording_clause": " AND rid:0d3a8e2b-1111-4222-8333-944445555666",
-		"artist_clause":    ` AND artist:"The \"Quoted\" Band"`,
-		"album_clause":     ` AND release:"Hits"`,
 	}
 	if !reflect.DeepEqual(parsed.Hints, want) {
-		t.Errorf("Hints = %#v, want %#v", parsed.Hints, want)
+		t.Errorf("Hints with valid rid = %#v, want %#v", parsed.Hints, want)
 	}
 	if err := sdk.ValidateParseHints(parsed); err != nil {
 		t.Errorf("ValidateParseHints: %v", err)
+	}
+
+	// Without a valid recording MBID, artist and release clauses are emitted.
+	parsed, ok = parser.Parse("x/y/01 - Song.flac", sdk.ParseProbe{HasAudio: true, Tags: map[string]string{
+		"title":  "Song",
+		"artist": `The "Quoted" Band`,
+		"album":  "Hits",
+	}})
+	if !ok {
+		t.Fatal("Parse without rid failed")
+	}
+	wantNoRID := map[string]string{
+		"artist_clause": ` AND artist:"The \"Quoted\" Band"`,
+		"album_clause":  ` AND release:"Hits"`,
+	}
+	if !reflect.DeepEqual(parsed.Hints, wantNoRID) {
+		t.Errorf("Hints without rid = %#v, want %#v", parsed.Hints, wantNoRID)
 	}
 
 	// Path-only: the folder-derived album is not a search filter.

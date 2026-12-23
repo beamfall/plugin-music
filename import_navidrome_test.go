@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -504,4 +505,25 @@ func (c *cancelOnCheckContext) Err() error {
 	}
 	c.once.Do(func() { close(c.done) })
 	return context.Canceled
+}
+
+func TestNavidromeValidatesOnlySelectedCategories(t *testing.T) {
+	dir := t.TempDir()
+	jsonPath := filepath.Join(dir, "navidrome.json")
+	// Huge invalid play_count in plays, but only Collections is selected.
+	payload := `{"playlists":[{"name":"Mix","tracks":[{"artist":"A","title":"T","album":"Al"}]}],"plays":[{"artist":"A","track":"T","play_count":999999999}]}`
+	if err := os.WriteFile(jsonPath, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := NewNavidromeSourceForCategories(jsonPath, []string{sdk.CategoryCollections}).(navidromeSource)
+	var got []sdk.ForeignItem
+	if err := src.Stream(context.Background(), "", func(_ context.Context, page []sdk.ForeignItem, _ string) error {
+		got = append(got, page...)
+		return nil
+	}); err != nil {
+		t.Fatalf("Stream(Collections only) err = %v", err)
+	}
+	if len(got) != 1 || got[0].SmartCollection.Name != "Mix" {
+		t.Fatalf("got = %+v, want 1 playlist Mix", got)
+	}
 }

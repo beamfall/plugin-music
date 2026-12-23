@@ -215,6 +215,7 @@ func (s localM3USource) Stream(
 	name := strings.TrimSuffix(filepath.Base(playlistPath), filepath.Ext(playlistPath))
 	position := 0
 	page := make([]sdk.ForeignItem, 0, musicImportPageItems)
+	var entryErrs []error
 	reader := &localM3UContextReader{ctx: ctx, reader: f}
 	limited := &io.LimitedReader{R: reader, N: maxLocalM3UPlaylistBytes + 1}
 	scanner := bufio.NewScanner(limited)
@@ -236,19 +237,30 @@ func (s localM3USource) Stream(
 		}
 		relativePath, itemPath, err := localM3UMediaPath(root.path(), path)
 		if err != nil {
-			return err
+			entryErrs = append(entryErrs, err)
+			position++
+			continue
 		}
-		media, err := root.openRegularContext(ctx, relativePath, maxLocalM3UMediaBytes)
+		media, err := root.openRegularContext(ctx, relativePath, 0)
 		if err != nil {
-			return err
+			entryErrs = append(entryErrs, err)
+			position++
+			continue
 		}
 		id, idErr := musicBrainzRecordingID(ctx, media)
 		closeErr := media.Close()
 		if idErr != nil {
-			return idErr
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			entryErrs = append(entryErrs, idErr)
+			position++
+			continue
 		}
 		if closeErr != nil {
-			return newLocalM3UError("close", itemPath, ErrLocalM3UInvalidPath, closeErr)
+			entryErrs = append(entryErrs, newLocalM3UError("close", itemPath, ErrLocalM3UInvalidPath, closeErr))
+			position++
+			continue
 		}
 		item := sdk.ForeignItem{
 			Path: itemPath,
@@ -296,9 +308,11 @@ func (s localM3USource) Stream(
 		if err := emit(ctx, page, strconv.Itoa(position)); err != nil {
 			return err
 		}
-		return ctx.Err()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
 	}
-	return nil
+	return errors.Join(entryErrs...)
 }
 
 func NewLocalM3USource(path string) sdk.Source { //nolint:staticcheck // deliberate SDK 0.x compatibility path for pre-streaming consumers
@@ -449,14 +463,27 @@ func musicBrainzRecordingID(ctx context.Context, source io.Reader) (string, erro
 		if frameSize <= 0 || frameSize > len(tag)-10 {
 			return "", nil
 		}
-		if string(tag[:4]) == "TXXX" {
+		switch string(tag[:4]) {
+		case "TXXX":
 			description, value := splitUserText(tag[10 : 10+frameSize])
 			key := strings.ToLower(strings.ReplaceAll(description, "_", " "))
 			// "MusicBrainz Release Track Id" names the release's track, not the
 			// recording, so it is not a recording id.
 			if strings.Contains(key, "musicbrainz") && !strings.Contains(key, "release") &&
 				(strings.Contains(key, "recording") || strings.Contains(key, "track")) {
-				return strings.TrimSpace(value), nil
+				if val := strings.TrimSpace(value); mbidPattern.MatchString(val) {
+					return strings.ToLower(val), nil
+				}
+			}
+		case "UFID":
+			frame := tag[10 : 10+frameSize]
+			if sep := strings.IndexByte(string(frame), 0); sep >= 0 {
+				owner := strings.TrimSpace(string(frame[:sep]))
+				if strings.EqualFold(owner, "http://musicbrainz.org") {
+					if val := strings.TrimSpace(string(frame[sep+1:])); mbidPattern.MatchString(val) {
+						return strings.ToLower(val), nil
+					}
+				}
 			}
 		}
 		tag = tag[10+frameSize:]

@@ -46,13 +46,13 @@ func musicBrainzArtistScraper() sdk.ScraperSpec {
 				// format, release type and the release's own
 				// disambiguation tell alike pressings apart.
 				Level:        "release",
-				ListTemplate: "/release?artist={id}&inc=release-groups+media&limit=100&fmt=json",
+				ListTemplate: "/release?artist={id}&status=official&inc=release-groups+media&limit=100&fmt=json",
 				ItemsPath:    "releases",
 				Key:          "id",
 				Label:        "title",
 				Year:         "date",
 				Detail:       []string{"country", "media.0.format", "release-group.primary-type", "disambiguation"},
-				MaxItems:     100,
+				MaxItems:     500,
 			},
 			{
 				// The chosen release's tracks, flattened disc by disc:
@@ -66,6 +66,7 @@ func musicBrainzArtistScraper() sdk.ScraperSpec {
 				Key:           "recording.id",
 				Label:         "title",
 				Index:         "position",
+				MaxItems:      500,
 			},
 		},
 		// The chosen release, with track and release artist credits and

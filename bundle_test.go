@@ -1,6 +1,7 @@
 package music
 
 import (
+	"strings"
 	"testing"
 
 	sdk "github.com/beamfall/plugin-sdk"
@@ -117,18 +118,27 @@ func TestCoverArtArchiveScraperSpec(t *testing.T) {
 	if caa == nil {
 		t.Fatal("cover-art-archive scraper not found in bundle")
 	}
-	if got := caa.ArtworkMap["poster"]; got != "images.0.image" {
-		t.Errorf("cover-art-archive ArtworkMap[poster] = %q, want images.0.image", got)
+	if got := caa.ArtworkMap["poster"]; got != "images[front=true].image" {
+		t.Errorf("cover-art-archive ArtworkMap[poster] = %q, want images[front=true].image", got)
 	}
-	if got := caa.ArtworkMap["thumb"]; got != "images.0.thumbnails.500" {
-		t.Errorf("cover-art-archive ArtworkMap[thumb] = %q, want images.0.thumbnails.500", got)
+	if got := caa.ArtworkMap["thumb"]; got != "images[front=true].thumbnails.500" {
+		t.Errorf("cover-art-archive ArtworkMap[thumb] = %q, want images[front=true].thumbnails.500", got)
+	}
+	if caa.MinRequestIntervalMS < 1000 {
+		t.Errorf("cover-art-archive MinRequestIntervalMS = %d, want >= 1000", caa.MinRequestIntervalMS)
 	}
 
 	if mb == nil {
 		t.Fatal("musicbrainz scraper not found in bundle")
 	}
+	if !strings.Contains(mb.SearchTemplate, "{query.lucene}") {
+		t.Errorf("musicbrainz SearchTemplate = %q, want {query.lucene}", mb.SearchTemplate)
+	}
 	if mb.MinRequestIntervalMS < 1000 {
 		t.Errorf("musicbrainz MinRequestIntervalMS = %d, want >= 1000 (etiquette floor)", mb.MinRequestIntervalMS)
+	}
+	if len(b.LockableMediaFields) == 0 {
+		t.Error("LockableMediaFields must not be empty")
 	}
 }
 

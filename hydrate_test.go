@@ -59,7 +59,7 @@ func TestMapRemainingStandardTags(t *testing.T) {
 	if h.Composer != "Alice Composer" || !h.Compilation || h.ArtistSort != "Artist, The" || h.AlbumSort != "Album, The" || h.AlbumArtistSort != "Various Artists" {
 		t.Fatalf("composer/compilation/sort tags = %+v", h)
 	}
-	if h.Lyrics != "Words from tags" || h.BPM != 123 || h.Rating != 196 || h.Comment != "liner note" {
+	if h.Lyrics != "Words from tags" || h.BPM != 123 || !h.RatingSet || h.Rating < 3.84 || h.Rating > 3.85 || h.Comment != "liner note" {
 		t.Fatalf("lyrics/bpm/rating/comment tags = %+v", h)
 	}
 	if h.ReleaseGroupMBID != "release-group-1" || h.ArtistMBID != "artist-1" || h.AlbumArtistMBID != "album-artist-1" {
@@ -73,7 +73,7 @@ func TestMapRemainingStandardTags(t *testing.T) {
 	}, "/music/Artist/Album/01 - Song.m4a")
 	if mp4.Composer != "MP4 Composer" || !mp4.Compilation || mp4.ArtistSort != "Artist Sort" ||
 		mp4.AlbumSort != "Album Sort" || mp4.AlbumArtistSort != "Album Artist Sort" ||
-		mp4.Lyrics != "MP4 Lyrics" || mp4.BPM != 99 || mp4.Rating != 5 || mp4.Comment != "MP4 Comment" {
+		mp4.Lyrics != "MP4 Lyrics" || mp4.BPM != 99 || mp4.RatingSet || mp4.Comment != "MP4 Comment" {
 		t.Fatalf("MP4 aliases = %+v", mp4)
 	}
 }
@@ -416,5 +416,20 @@ func TestMapClassicalAndBoxSetTags(t *testing.T) {
 		if h := MapHydration(tc, ""); h.Empty() {
 			t.Errorf("MapHydration(%v) reported Empty() = true", tc)
 		}
+	}
+}
+
+func TestMapHydrationPositionalMBIDAndScalarListenBrainz(t *testing.T) {
+	const u1 = "11111111-1111-4111-8111-111111111111"
+	const u2 = "22222222-2222-4222-8222-222222222222"
+	h := MapHydration(map[string]string{
+		"artist":               "Alice;Alice;Bob",
+		"musicbrainz_artistid": u1 + ";;" + u2,
+	}, "/music/Artist/Album/01 - Song.flac")
+	if len(h.Credits) != 2 || h.Credits[0].Artist != "Alice" || h.Credits[0].MBID != u1 || h.Credits[1].Artist != "Bob" || h.Credits[1].MBID != u2 {
+		t.Fatalf("Credits = %+v, want positional Bob->%s", h.Credits, u2)
+	}
+	if h.ArtistMBID != u1 {
+		t.Errorf("ArtistMBID = %q, want scalar %q", h.ArtistMBID, u1)
 	}
 }

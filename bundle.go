@@ -210,6 +210,30 @@ func Bundle() sdk.Bundle {
 			{Name: "replaygain-album-peak", Type: "number",
 				Label: sdk.LocaleString{"en": "ReplayGain Album Peak", "fr": "Pic d'album ReplayGain"}},
 		},
+		LockableMediaFields: []string{
+			"title",
+			"sortTitle",
+			"summary",
+			"year",
+			"media.album",
+			"media.composer",
+			"media.compilation",
+			"media.artist-sort",
+			"media.album-sort",
+			"media.album-artist-sort",
+			"media.lyrics",
+			"media.bpm",
+			"media.rating",
+			"media.comment",
+			"media.track-number",
+			"media.disc-number",
+			"media.release-year",
+			"media.release-date",
+			"media.musicbrainz-recording-id",
+			"media.musicbrainz-release-id",
+			"media.musicbrainz-release-group-id",
+			sdk.MediaFieldKeyPrefix + ReleaseTypeField,
+		},
 		EntityKinds: []sdk.EntityKind{
 			{
 				Name:               "artist",
@@ -466,7 +490,7 @@ func Bundle() sdk.Bundle {
 				// tagged recording MBID, artist and album. Each hint is
 				// optional and empty when untagged, which keeps the
 				// title-only search.
-				SearchTemplate:  "/recording?query=({query}){hint.recording_clause}{hint.artist_clause}{hint.album_clause}&fmt=json",
+				SearchTemplate:  "/recording?query=({query.lucene}){hint.recording_clause}{hint.artist_clause}{hint.album_clause}&fmt=json",
 				CandidatesPath:  "recordings",
 				CandidateIDPath: "id",
 				// Recording lookup by MBID, with artist credits, releases
@@ -538,22 +562,21 @@ func Bundle() sdk.Bundle {
 			},
 			musicBrainzArtistScraper(),
 			{
-				ID:          "cover-art-archive",
-				DisplayName: sdk.L("Cover Art Archive"),
-				Kind:        "http-json",
-				Endpoint:    "https://coverartarchive.org",
+				ID:                   "cover-art-archive",
+				DisplayName:          sdk.L("Cover Art Archive"),
+				Kind:                 "http-json",
+				Endpoint:             "https://coverartarchive.org",
+				MinRequestIntervalMS: 1100,
 				// Keyed on release MBIDs (not the recording MBIDs the
 				// musicbrainz scraper identifies); no auth, same
 				// please-send-a-User-Agent etiquette.
 				AuthRef:        "",
 				LookupTemplate: "/release/{id}",
 				ArtworkMap: map[string]string{
-					// Front cover of the release — the first entry of the
-					// `images` array carries `"front": true` plus the
-					// full-resolution `image` URL.
-					"poster": "images.0.image",
+					// Front cover of the release — gated on front == true.
+					"poster": "images[front=true].image",
 					// 500px thumbnail for shelf/grid cards.
-					"thumb": "images.0.thumbnails.500",
+					"thumb": "images[front=true].thumbnails.500",
 				},
 			},
 			fanartTVArtistScraper(),

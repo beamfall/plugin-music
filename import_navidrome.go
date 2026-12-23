@@ -71,7 +71,7 @@ func (s navidromeSource) Stream(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := validateNavidromeStream(ctx, s.jsonPath); err != nil {
+	if err := validateNavidromeStream(ctx, s.jsonPath, s.categories); err != nil {
 		return err
 	}
 	pager, err := newMusicPageEmitter(ctx, checkpoint, emit)
@@ -161,19 +161,21 @@ type navidromePlayCount struct {
 	present bool
 }
 
-func validateNavidromeStream(ctx context.Context, path string) error {
+func validateNavidromeStream(ctx context.Context, path string, categories []string) error {
 	total := 0
-	return visitNavidromeExport(
-		ctx,
-		path,
-		func(navidromePlaylist) error {
+	var onPlaylist func(navidromePlaylist) error
+	if categorySelected(categories, sdk.CategoryCollections) {
+		onPlaylist = func(navidromePlaylist) error {
 			total++
 			if total > maxNavidromeExpandedItems {
 				return ErrNavidromeExpansionLimit
 			}
 			return nil
-		},
-		func(play navidromePlay) error {
+		}
+	}
+	var onPlay func(navidromePlay) error
+	if categorySelected(categories, sdk.CategoryWatchState) {
+		onPlay = func(play navidromePlay) error {
 			if !play.PlayCount.present {
 				return nil
 			}
@@ -182,8 +184,9 @@ func validateNavidromeStream(ctx context.Context, path string) error {
 			}
 			total += play.PlayCount.value
 			return nil
-		},
-	)
+		}
+	}
+	return visitNavidromeExport(ctx, path, onPlaylist, onPlay)
 }
 
 func streamNavidromePlaylists(ctx context.Context, path string, pager *musicPageEmitter) error {
@@ -247,9 +250,17 @@ func visitNavidromeExport(
 		seen[field] = true
 		switch field {
 		case "playlists":
-			err = visitNavidromePlaylists(ctx, decoder, onPlaylist)
+			if onPlaylist == nil {
+				err = skipJSONValue(decoder)
+			} else {
+				err = visitNavidromePlaylists(ctx, decoder, onPlaylist)
+			}
 		case "plays":
-			err = visitNavidromePlays(ctx, decoder, onPlay)
+			if onPlay == nil {
+				err = skipJSONValue(decoder)
+			} else {
+				err = visitNavidromePlays(ctx, decoder, onPlay)
+			}
 		default:
 			err = skipJSONValue(decoder)
 		}

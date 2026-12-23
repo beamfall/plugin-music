@@ -153,20 +153,25 @@ func (a *LastFMAdapter) DeclaredEndpoints() []string { return []string{endpointO
 // md5 of the params sorted by key, concatenated as name+value, with the shared
 // secret appended (Last.fm's documented signing scheme).
 func (a *LastFMAdapter) Submit(ctx context.Context, s scrobble.Scrobble) error {
+	track := strings.TrimSpace(s.Event.Title)
+	if track == "" {
+		return fmt.Errorf("scrobble %s: missing track title", ServiceLastFM)
+	}
+	artist := strings.TrimSpace(s.Event.Music.Artist)
+	if artist == "" {
+		return fmt.Errorf("scrobble %s: missing artist", ServiceLastFM)
+	}
+	if s.Event.WatchedAt.IsZero() {
+		return fmt.Errorf("scrobble %s: zero watched timestamp", ServiceLastFM)
+	}
 	params := map[string]string{
 		"method":    "track.scrobble",
 		"api_key":   a.apiKey,
 		"sk":        s.Secret,
-		"track":     s.Event.Title,
+		"track":     track,
+		"artist":    artist,
 		"mbid":      s.Identity.Value,
 		"timestamp": strconv.FormatInt(scrobbleTimestamp(s), 10),
-	}
-	// Richer outbound metadata: attach artist/album when the
-	// Music plugin hydrated them. Empty fields are OMITTED, never sent blank —
-	// Last.fm accepts a scrobble carrying a valid recording mbid without an
-	// artist, so an un-hydrated track degrades cleanly to the mbid identity.
-	if artist := strings.TrimSpace(s.Event.Music.Artist); artist != "" {
-		params["artist"] = artist
 	}
 	if album := strings.TrimSpace(s.Event.Music.Album); album != "" {
 		params["album"] = album
@@ -248,6 +253,39 @@ func lastfmEnvelopeError(resp *http.Response) error {
 	if fields == nil {
 		return fmt.Errorf("scrobble %s: response body was JSON null, cannot verify delivery", ServiceLastFM)
 	}
+	if rawScrobbles, hasScrobbles := fields["scrobbles"]; hasScrobbles {
+		var envelope struct {
+			Attr struct {
+				Ignored json.Number `json:"ignored"`
+			} `json:"@attr"`
+			Items json.RawMessage `json:"scrobble"`
+		}
+		if err := json.Unmarshal(rawScrobbles, &envelope); err != nil {
+			return fmt.Errorf("scrobble %s: malformed scrobbles envelope", ServiceLastFM)
+		}
+		if n := envelope.Attr.Ignored; n != "" && n != "0" {
+			return fmt.Errorf("scrobble %s: endpoint ignored submission", ServiceLastFM)
+		}
+		// Last.fm returns an object for one track and an array for a batch.
+		if raw := envelope.Items; len(raw) > 0 {
+			if raw[0] != '[' {
+				raw = append(append([]byte{'['}, raw...), ']')
+			}
+			var items []struct {
+				Ignored struct {
+					Code json.Number `json:"code"`
+				} `json:"ignoredMessage"`
+			}
+			if err := json.Unmarshal(raw, &items); err != nil {
+				return fmt.Errorf("scrobble %s: malformed scrobble result", ServiceLastFM)
+			}
+			for _, item := range items {
+				if code := item.Ignored.Code; code != "" && code != "0" {
+					return fmt.Errorf("scrobble %s: endpoint ignored track", ServiceLastFM)
+				}
+			}
+		}
+	}
 	rawError, ok := fields["error"]
 	if !ok {
 		return nil // documented success body carries no "error" key
@@ -261,10 +299,10 @@ func lastfmEnvelopeError(resp *http.Response) error {
 		// attacker-controlled literals from the response body.
 		return fmt.Errorf("scrobble %s: malformed error code, cannot verify delivery", ServiceLastFM)
 	}
-	if code == 0 {
-		return nil
+	if code != 0 {
+		return fmt.Errorf("scrobble %s: endpoint returned success status with error code %d", ServiceLastFM, code)
 	}
-	return fmt.Errorf("scrobble %s: endpoint returned success status with error code %d", ServiceLastFM, code)
+	return nil
 }
 
 // lastfmSignature computes Last.fm's api_sig: md5 over the params sorted by key,
@@ -321,21 +359,28 @@ func (a *ListenBrainzAdapter) DeclaredEndpoints() []string {
 // Submit posts a single listen. The track name rides the event Title; the
 // resolved MusicBrainz recording id rides additional_info.recording_mbid.
 func (a *ListenBrainzAdapter) Submit(ctx context.Context, s scrobble.Scrobble) error {
-	// Richer outbound metadata: the recording mbid is the
-	// identity gate (always present); artist/release names + their mbids ride
-	// the submission when the Music plugin hydrated them, and are OMITTED when
-	// absent so an un-hydrated track degrades to the recording-mbid-only listen.
-	additionalInfo := map[string]any{
-		"recording_mbid": s.Identity.Value,
+	track := strings.TrimSpace(s.Event.Title)
+	if track == "" {
+		return fmt.Errorf("scrobble %s: missing track title", ServiceListenBrainz)
 	}
-	if artistMBID := strings.TrimSpace(s.Event.Music.ArtistMBID); artistMBID != "" {
+	if s.Event.WatchedAt.IsZero() {
+		return fmt.Errorf("scrobble %s: zero watched timestamp", ServiceListenBrainz)
+	}
+	recMBID := firstScalarTagValue(s.Identity.Value)
+	if recMBID == "" {
+		return fmt.Errorf("scrobble %s: missing recording mbid", ServiceListenBrainz)
+	}
+	additionalInfo := map[string]any{
+		"recording_mbid": recMBID,
+	}
+	if artistMBID := firstScalarTagValue(s.Event.Music.ArtistMBID); artistMBID != "" {
 		additionalInfo["artist_mbids"] = []string{artistMBID}
 	}
-	if releaseMBID := strings.TrimSpace(s.Event.Music.ReleaseMBID); releaseMBID != "" {
+	if releaseMBID := firstScalarTagValue(s.Event.Music.ReleaseMBID); releaseMBID != "" {
 		additionalInfo["release_mbid"] = releaseMBID
 	}
 	trackMetadata := map[string]any{
-		"track_name":      s.Event.Title,
+		"track_name":      track,
 		"additional_info": additionalInfo,
 	}
 	if artist := strings.TrimSpace(s.Event.Music.Artist); artist != "" {

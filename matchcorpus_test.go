@@ -108,7 +108,7 @@ func TestHydrationRuleCorpus(t *testing.T) {
 		if id3.Composer != "Composer" || !id3.Compilation || id3.ArtistSort != "Artist Sort" ||
 			id3.AlbumSort != "Album Sort" || id3.AlbumArtistSort != "Album Artist Sort" ||
 			id3.Lyrics != "Lyrics" || !id3.BPMSet || id3.BPM != 125 || !id3.RatingSet ||
-			id3.Rating != 196 || id3.Comment != "Comment" || id3.ReleaseGroupMBID != "release-group-1" {
+			id3.Rating < 3.84 || id3.Rating > 3.85 || id3.Comment != "Comment" || id3.ReleaseGroupMBID != "release-group-1" {
 			t.Fatalf("ID3 hydration = %+v", id3)
 		}
 
@@ -130,8 +130,8 @@ func TestHydrationRuleCorpus(t *testing.T) {
 		}, "/music/Artist/Album/01 - Track.m4a")
 		if mp4.Composer != "Composer" || !mp4.Compilation || mp4.ArtistSort != "Artist Sort" ||
 			mp4.AlbumSort != "Album Sort" || mp4.AlbumArtistSort != "Album Artist Sort" ||
-			mp4.Lyrics != "Lyrics" || !mp4.BPMSet || mp4.BPM != 127 || !mp4.RatingSet ||
-			mp4.Rating != 5 || mp4.Comment != "Comment" {
+			mp4.Lyrics != "Lyrics" || !mp4.BPMSet || mp4.BPM != 127 || mp4.RatingSet ||
+			mp4.Rating != 0 || mp4.Comment != "Comment" {
 			t.Fatalf("MP4 hydration = %+v", mp4)
 		}
 	})

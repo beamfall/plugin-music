@@ -183,8 +183,11 @@ func groupedRows(t *testing.T, level sdk.ChildListing, doc map[string]any) []chi
 func TestMusicBrainzArtistReleaseRows(t *testing.T) {
 	s := musicBrainzArtistScraper(t)
 	level := s.Children[0]
-	if got := strings.ReplaceAll(level.ListTemplate, "{id}", radioheadMBID); got != "/release?artist="+radioheadMBID+"&inc=release-groups+media&limit=100&fmt=json" {
+	if got := strings.ReplaceAll(level.ListTemplate, "{id}", radioheadMBID); got != "/release?artist="+radioheadMBID+"&status=official&inc=release-groups+media&limit=100&fmt=json" {
 		t.Errorf("release list = %q", got)
+	}
+	if level.MaxItems != 500 || s.Children[1].MaxItems != 500 {
+		t.Errorf("MaxItems = (%d, %d), want (500, 500)", level.MaxItems, s.Children[1].MaxItems)
 	}
 	rows := traceRows(level, level.ItemsPath, loadMusicBrainzFixture(t, "artist-releases.json"))
 	want := []childRow{

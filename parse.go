@@ -37,8 +37,9 @@ var (
 	// is never mistaken for a track ordinal.
 	reTrackPrefix = regexp.MustCompile(`^(?:(\d{1,2})[-.])?(\d{1,3})(?:[.\-)]|\s)+`)
 	// A 4-digit year token (1900–2099 range-guarded in code), optionally
-	// parenthesized — some rips fold the album year into the filename.
-	reYear            = regexp.MustCompile(`\(?\b(19\d{2}|20\d{2})\b\)?`)
+	// parenthesized or bracketed — some rips fold the album year into the filename.
+	reYear            = regexp.MustCompile(`(?:[(\[]\s*)?\b(19\d{2}|20\d{2})\b\s*[)\]]?\s*$`)
+	reRemaster        = regexp.MustCompile(`(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$`)
 	reDiscFolder      = regexp.MustCompile(`(?i)^(?:cd|disc)\s*0*(\d{1,2})$`)
 	reAlbumFolderYear = regexp.MustCompile(`^(.*?)\s*\((19\d{2}|20\d{2})\)\s*$`)
 )
@@ -159,7 +160,7 @@ func stripTrackPrefix(name string) (rest string, disc, track int) {
 }
 
 // splitYear returns the title fragment with any album-year token removed and the
-// parsed year (0 when none). The first plausible 1900–2099 token wins and cuts
+// parsed year (0 when none). Only a trailing 1900–2099 token cuts
 // the title at its start so the year does not leak into the title text. The
 // match runs over raw itself, never a case-folded copy: ToLower can change the
 // byte length of multi-byte case pairs (e.g. "İ"→"i", "Ⱥ"→"ⱥ"), so offsets from
@@ -185,6 +186,9 @@ func cleanTitle(raw string) string {
 	replaced := strings.NewReplacer(".", " ", "_", " ").Replace(raw)
 	collapsed := strings.Join(strings.Fields(replaced), " ")
 	if segs := splitDash(collapsed); len(segs) >= 2 {
+		if reRemaster.MatchString(segs[len(segs)-1]) {
+			return strings.Join(segs[len(segs)-2:], " - ")
+		}
 		return strings.TrimSpace(segs[len(segs)-1])
 	}
 	return strings.TrimSpace(collapsed)

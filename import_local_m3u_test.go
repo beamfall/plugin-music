@@ -167,18 +167,20 @@ func TestLocalM3USourceRejectsNonRegularAndBoundedInputs(t *testing.T) {
 		requireLocalM3UError(t, err, ErrLocalM3UNotRegular)
 	})
 
-	t.Run("sparse oversized media", func(t *testing.T) {
+	t.Run("sparse large media header-capped", func(t *testing.T) {
 		dir := t.TempDir()
-		media := filepath.Join(dir, "large.mp3")
+		media := filepath.Join(dir, "large.flac")
 		if err := os.WriteFile(media, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Truncate(media, maxLocalM3UMediaBytes+1); err != nil {
 			t.Fatal(err)
 		}
-		playlist := writeLocalM3U(t, dir, "large.mp3\n")
-		_, err := NewLocalM3USource(playlist).Items(context.Background()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
-		requireLocalM3UError(t, err, ErrLocalM3UTooLarge)
+		playlist := writeLocalM3U(t, dir, "large.flac\n")
+		items, err := NewLocalM3USource(playlist).Items(context.Background()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
+		if err != nil || len(items) != 1 {
+			t.Fatalf("large FLAC items=%+v err=%v, want 1 item and nil error", items, err)
+		}
 	})
 
 	t.Run("sparse oversized playlist", func(t *testing.T) {
@@ -242,19 +244,48 @@ func TestLocalM3USourceAllowsInRootHardlink(t *testing.T) {
 		t.Fatalf("items = %+v, want in-root hardlink with recording ID %q", items, mbid)
 	}
 
-	oversizedOriginal := filepath.Join(parent, "oversized.mp3")
-	if err := os.WriteFile(oversizedOriginal, nil, 0o600); err != nil {
+	largeOriginal := filepath.Join(parent, "oversized.flac")
+	if err := os.WriteFile(largeOriginal, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Truncate(oversizedOriginal, maxLocalM3UMediaBytes+1); err != nil {
+	if err := os.Truncate(largeOriginal, maxLocalM3UMediaBytes+1); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Link(oversizedOriginal, filepath.Join(root, "oversized.mp3")); err != nil {
+	if err := os.Link(largeOriginal, filepath.Join(root, "oversized.flac")); err != nil {
 		t.Fatal(err)
 	}
-	oversizedPlaylist := writeLocalM3U(t, root, "oversized.mp3\n")
-	_, err = NewLocalM3USource(oversizedPlaylist).Items(context.Background()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
-	requireLocalM3UError(t, err, ErrLocalM3UTooLarge)
+	largePlaylist := writeLocalM3U(t, root, "oversized.flac\n")
+	largeItems, err := NewLocalM3USource(largePlaylist).Items(context.Background()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
+	if err != nil || len(largeItems) != 1 {
+		t.Fatalf("large FLAC hard link items=%+v err=%v, want 1 item", largeItems, err)
+	}
+}
+
+func TestLocalM3USourceUFIDAndSkipBadEntries(t *testing.T) {
+	dir := t.TempDir()
+	const mbid = "12345678-1234-4234-8234-1234567890ab"
+	// Build an ID3v2.4 tag with a UFID frame for http://musicbrainz.org.
+	ufidPayload := append([]byte("http://musicbrainz.org\x00"), []byte(mbid)...)
+	frameHeader := []byte{'U', 'F', 'I', 'D', 0, 0, 0, byte(len(ufidPayload)), 0, 0}
+	frame := append(frameHeader, ufidPayload...)
+	tagSize := len(frame)
+	id3 := []byte{'I', 'D', '3', 4, 0, 0, byte((tagSize >> 21) & 0x7f), byte((tagSize >> 14) & 0x7f), byte((tagSize >> 7) & 0x7f), byte(tagSize & 0x7f)}
+	id3 = append(id3, frame...)
+	if err := os.WriteFile(filepath.Join(dir, "ufid.mp3"), id3, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	playlist := writeLocalM3U(t, dir, "missing.mp3\nufid.mp3\n")
+	var emitted []sdk.ForeignItem
+	err := localM3USource{path: playlist}.Stream(context.Background(), "", func(_ context.Context, page []sdk.ForeignItem, _ string) error {
+		emitted = append(emitted, page...)
+		return nil
+	})
+	if err == nil {
+		t.Fatal("expected error reporting missing.mp3")
+	}
+	if len(emitted) != 1 || len(emitted[0].ExternalIDs) != 1 || emitted[0].ExternalIDs[0].Value != mbid {
+		t.Fatalf("emitted = %+v, want ufid.mp3 with mbid %s", emitted, mbid)
+	}
 }
 
 func TestLocalM3USourceCancellationBetweenBoundedReads(t *testing.T) {

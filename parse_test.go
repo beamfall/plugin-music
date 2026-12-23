@@ -214,3 +214,32 @@ func TestFallbackTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestParseYearInArtistAndRemaster(t *testing.T) {
+	for path, title := range map[string]string{
+		"01 - The 1975 - Chocolate.flac":  "Chocolate",
+		"02 - Money - 2011 Remaster.flac": "Money - 2011 Remaster",
+	} {
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != title || got.Year != 0 {
+			t.Errorf("Parse(%q) = %+v, %v", path, got, ok)
+		}
+	}
+}
+
+func TestSplitYearProtectsBracketedAndLeadingYears(t *testing.T) {
+	for _, tc := range []struct {
+		in        string
+		wantTitle string
+		wantYear  int
+	}{
+		{"Song Title [2020]", "Song Title ", 2020},
+		{"1999 (2020)", "1999 ", 2020},
+		{"2001 A Space Odyssey (1968)", "2001 A Space Odyssey ", 1968},
+	} {
+		gotTitle, gotYear := splitYear(tc.in)
+		if gotTitle != tc.wantTitle || gotYear != tc.wantYear {
+			t.Errorf("splitYear(%q) = (%q, %d), want (%q, %d)", tc.in, gotTitle, gotYear, tc.wantTitle, tc.wantYear)
+		}
+	}
+}

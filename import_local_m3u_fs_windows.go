@@ -107,7 +107,7 @@ func (r *localM3URoot) openRegular(relativePath string, maxBytes int64) (*os.Fil
 	if !info.Mode().IsRegular() {
 		return closeOnError(ErrLocalM3UNotRegular, nil)
 	}
-	if info.Size() > maxBytes {
+	if maxBytes > 0 && info.Size() > maxBytes {
 		return closeOnError(ErrLocalM3UTooLarge, nil)
 	}
 	return f, nil
