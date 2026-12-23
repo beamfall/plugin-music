@@ -325,6 +325,46 @@ func Bundle() sdk.Bundle {
 					ArtworkSlot: "poster", Source: sdk.SourceSpec{Kind: "entity-media"}},
 			}},
 		},
+		HomeRows: []sdk.HomeRowSpec{
+			{
+				Suggested: true,
+				SectionSpec: sdk.SectionSpec{
+					ID:          "recently-played",
+					Kind:        "shelf",
+					Title:       sdk.LocaleString{"en": "Recently Played", "fr": "Écoutés récemment"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "recently-played"},
+				},
+			},
+			{
+				Suggested: true,
+				SectionSpec: sdk.SectionSpec{
+					ID:          "recently-added",
+					Kind:        "shelf",
+					Title:       sdk.LocaleString{"en": "Recently Added", "fr": "Ajouts récents"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "recently-added"},
+				},
+			},
+			{
+				SectionSpec: sdk.SectionSpec{
+					ID:          "most-played",
+					Kind:        "shelf",
+					Title:       sdk.LocaleString{"en": "Most Played", "fr": "Les plus écoutés"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "most-played"},
+				},
+			},
+			{
+				SectionSpec: sdk.SectionSpec{
+					ID:          "albums",
+					Kind:        "grid",
+					Title:       sdk.LocaleString{"en": "Albums", "fr": "Albums"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "entity-items", EntityKind: "album"},
+				},
+			},
+		},
 		// Migration Wizard importers. The Music plugin's
 		// launch-scope source is a Last.fm scrobble CSV export: play history
 		// (counts + last-played) under the watch-state engagement category,

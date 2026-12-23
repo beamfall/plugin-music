@@ -385,3 +385,25 @@ func TestBundleAppearsOnRelationAttributeMap(t *testing.T) {
 		}
 	}
 }
+
+func TestBundleHomeRows(t *testing.T) {
+	b := Bundle()
+	if err := sdk.ValidateBundle(b); err != nil {
+		t.Fatalf("ValidateBundle: %v", err)
+	}
+	if len(b.HomeRows) == 0 || len(b.HomeRows) > sdk.MaxHomeRows {
+		t.Fatalf("len(HomeRows) = %d, want 1..%d", len(b.HomeRows), sdk.MaxHomeRows)
+	}
+	var suggested []string
+	for _, row := range b.HomeRows {
+		if row.Suggested {
+			suggested = append(suggested, row.ID)
+		}
+	}
+	if len(suggested) != sdk.MaxSuggestedHomeRows {
+		t.Fatalf("suggested HomeRows = %v (len %d), want %d", suggested, len(suggested), sdk.MaxSuggestedHomeRows)
+	}
+	if suggested[0] != "recently-played" || suggested[1] != "recently-added" {
+		t.Errorf("suggested HomeRows = %v, want [recently-played recently-added]", suggested)
+	}
+}
