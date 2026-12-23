@@ -48,6 +48,38 @@ func Bundle() sdk.Bundle {
 		// identifier.
 		MediaLabel:   sdk.LocaleString{"en": "Track", "fr": "Piste"},
 		MediaClasses: []string{"audio"},
+		MediaSubtitle: []sdk.LocaleString{
+			sdk.L("{album}"),
+		},
+		LockableMediaFields: []string{
+			"title",
+			"sortTitle",
+			"summary",
+			"year",
+			"media.album",
+			"media.composer",
+			"media.compilation",
+			"media.artist-sort",
+			"media.album-sort",
+			"media.album-artist-sort",
+			"media.lyrics",
+			"media.bpm",
+			"media.rating",
+			"media.comment",
+			"media.track-number",
+			"media.disc-number",
+			"media.release-year",
+			"media.release-date",
+			"media.release-type",
+			"media.work",
+			"media.movement",
+			"media.movement-number",
+			"media.conductor",
+			"media.disc-subtitle",
+			"media.musicbrainz-recording-id",
+			"media.musicbrainz-release-id",
+			"media.musicbrainz-release-group-id",
+		},
 		FeatureEligibility: []string{
 			sdk.FeatureAudioStation,
 		},
@@ -109,6 +141,16 @@ func Bundle() sdk.Bundle {
 				Label: sdk.LocaleString{"en": "Album", "fr": "Album"}},
 			{Name: "composer", Type: "text", Searchable: true,
 				Label: sdk.LocaleString{"en": "Composer", "fr": "Compositeur"}},
+			{Name: "work", Type: "text", Searchable: true,
+				Label: sdk.LocaleString{"en": "Work", "fr": "Œuvre"}},
+			{Name: "movement", Type: "text", Searchable: true,
+				Label: sdk.LocaleString{"en": "Movement", "fr": "Mouvement"}},
+			{Name: "movement-number", Type: "number", Sortable: true,
+				Label: sdk.LocaleString{"en": "Movement Number", "fr": "Numéro de mouvement"}},
+			{Name: "conductor", Type: "text", Searchable: true,
+				Label: sdk.LocaleString{"en": "Conductor", "fr": "Chef d'orchestre"}},
+			{Name: "disc-subtitle", Type: "text",
+				Label: sdk.LocaleString{"en": "Disc Subtitle", "fr": "Sous-titre du disque"}},
 			{Name: "compilation", Type: "flag", Filterable: true,
 				Label: sdk.LocaleString{"en": "Compilation", "fr": "Compilation"}},
 			{Name: "artist-sort", Type: "text",
@@ -159,6 +201,14 @@ func Bundle() sdk.Bundle {
 			// Standalone tag written by core hydration; read-time album grouping.
 			{Name: ReleaseTypeField, Type: "text",
 				Label: sdk.LocaleString{"en": "Release Type", "fr": "Type de parution"}},
+			{Name: "replaygain-track-gain", Type: "number",
+				Label: sdk.LocaleString{"en": "ReplayGain Track Gain", "fr": "Gain de piste ReplayGain"}},
+			{Name: "replaygain-album-gain", Type: "number",
+				Label: sdk.LocaleString{"en": "ReplayGain Album Gain", "fr": "Gain d'album ReplayGain"}},
+			{Name: "replaygain-track-peak", Type: "number",
+				Label: sdk.LocaleString{"en": "ReplayGain Track Peak", "fr": "Pic de piste ReplayGain"}},
+			{Name: "replaygain-album-peak", Type: "number",
+				Label: sdk.LocaleString{"en": "ReplayGain Album Peak", "fr": "Pic d'album ReplayGain"}},
 		},
 		EntityKinds: []sdk.EntityKind{
 			{
@@ -175,6 +225,10 @@ func Bundle() sdk.Bundle {
 					// lookups can key on them.
 					{Name: "musicbrainz-id", Type: "text",
 						Label: sdk.LocaleString{"en": "MusicBrainz ID", "fr": "Identifiant MusicBrainz"}},
+					{Name: "biography", Type: "text",
+						Label: sdk.LocaleString{"en": "Biography", "fr": "Biographie"}},
+					{Name: "country", Type: "text",
+						Label: sdk.LocaleString{"en": "Country", "fr": "Pays"}},
 				},
 				Relations: []sdk.RelationSpec{
 					// Track-level performance credits, retargeted to the Track
@@ -282,11 +336,52 @@ func Bundle() sdk.Bundle {
 					Title:       sdk.LocaleString{"en": "Tracks", "fr": "Pistes"},
 					ArtworkSlot: "poster", Source: sdk.SourceSpec{Kind: "entity-media"}},
 			}},
+			// Keep Albums on the home grid: entity-items ignores the detail entity ID.
 			{ID: "artist-detail", Role: "detail", EntityKind: "artist", Sections: []sdk.SectionSpec{
 				{ID: "artist-tracks", Kind: "list",
 					Title:       sdk.LocaleString{"en": "Tracks", "fr": "Pistes"},
 					ArtworkSlot: "poster", Source: sdk.SourceSpec{Kind: "entity-media"}},
 			}},
+		},
+		HomeRows: []sdk.HomeRowSpec{
+			{
+				Suggested: true,
+				SectionSpec: sdk.SectionSpec{
+					ID:          "recently-played",
+					Kind:        "shelf",
+					Title:       sdk.LocaleString{"en": "Recently Played", "fr": "Écoutés récemment"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "recently-played"},
+				},
+			},
+			{
+				Suggested: true,
+				SectionSpec: sdk.SectionSpec{
+					ID:          "recently-added",
+					Kind:        "shelf",
+					Title:       sdk.LocaleString{"en": "Recently Added", "fr": "Ajouts récents"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "recently-added"},
+				},
+			},
+			{
+				SectionSpec: sdk.SectionSpec{
+					ID:          "most-played",
+					Kind:        "shelf",
+					Title:       sdk.LocaleString{"en": "Most Played", "fr": "Les plus écoutés"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "most-played"},
+				},
+			},
+			{
+				SectionSpec: sdk.SectionSpec{
+					ID:          "albums",
+					Kind:        "grid",
+					Title:       sdk.LocaleString{"en": "Albums", "fr": "Albums"},
+					ArtworkSlot: "poster",
+					Source:      sdk.SourceSpec{Kind: "entity-items", EntityKind: "album"},
+				},
+			},
 		},
 		// Migration Wizard importers. The Music plugin's
 		// launch-scope source is a Last.fm scrobble CSV export: play history
@@ -411,13 +506,8 @@ func Bundle() sdk.Bundle {
 				//   ]
 				// NamePath resolves the canonical name (artist.name); sort-name
 				// and musicbrainz-id are Entity fields this Kind declares.
-				// The credited-as string is in the element-root "name" field,
-				// but the EntityMap contract carries no relation-attribute writer
-				// — that field is preserved in FieldMap as a named field only
-				// when the Kind declares a field for it. The artist Kind does not
-				// declare "credited-as" as a stored field (it is a relation
-				// attribute, not an entity property), so only the canonical
-				// identity fields are captured here.
+				// RelationAttributeMap captures the element-root "name" field
+				// as the "credited-as" attribute on the appears-on relation.
 				EntityMaps: []sdk.EntityMap{
 					{
 						Kind:     "artist",
@@ -427,6 +517,9 @@ func Bundle() sdk.Bundle {
 						FieldMap: map[string]string{
 							"musicbrainz-id": "artist.id",
 							"sort-name":      "artist.sort-name",
+						},
+						RelationAttributeMap: map[string]string{
+							"credited-as": "name",
 						},
 					},
 				},

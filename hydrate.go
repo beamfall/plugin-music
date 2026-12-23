@@ -100,19 +100,32 @@ type Hydration struct {
 	AlbumArtist     string
 	AlbumArtistMBID string
 	// Genres are the GENRE tag values (possibly multi-valued).
-	Genres          []string
-	Composer        string
-	ArtistSort      string
-	AlbumSort       string
-	AlbumArtistSort string
-	Lyrics          string
-	BPM             float64
-	BPMSet          bool
-	Rating          float64
-	RatingSet       bool
-	Comment         string
-	Compilation     bool
-	CompilationSet  bool
+	Genres                 []string
+	Composer               string
+	Work                   string
+	Movement               string
+	MovementNumber         int
+	Conductor              string
+	DiscSubtitle           string
+	ArtistSort             string
+	AlbumSort              string
+	AlbumArtistSort        string
+	Lyrics                 string
+	BPM                    float64
+	BPMSet                 bool
+	Rating                 float64
+	RatingSet              bool
+	ReplayGainTrackGain    float64
+	ReplayGainTrackGainSet bool
+	ReplayGainAlbumGain    float64
+	ReplayGainAlbumGainSet bool
+	ReplayGainTrackPeak    float64
+	ReplayGainTrackPeakSet bool
+	ReplayGainAlbumPeak    float64
+	ReplayGainAlbumPeakSet bool
+	Comment                string
+	Compilation            bool
+	CompilationSet         bool
 	// ReleaseType is the release's type group (ReleaseTypeAlbum, …) from the
 	// MusicBrainz release-group type tag, else "compilation" for a
 	// compilation; "" when neither says.
@@ -136,9 +149,13 @@ func (h Hydration) Empty() bool {
 	return h.Title == "" && h.Album == "" && h.TrackNumber == 0 && h.DiscNumber == 0 &&
 		h.ReleaseYear == 0 && h.ReleaseDate.IsZero() && len(h.Credits) == 0 &&
 		h.AlbumArtist == "" && len(h.Genres) == 0 &&
-		h.Composer == "" && h.ArtistSort == "" && h.AlbumSort == "" &&
+		h.Composer == "" && h.Work == "" && h.Movement == "" &&
+		h.MovementNumber == 0 && h.Conductor == "" && h.DiscSubtitle == "" &&
+		h.ArtistSort == "" && h.AlbumSort == "" &&
 		h.AlbumArtistSort == "" && h.Lyrics == "" && !h.BPMSet &&
-		!h.RatingSet && h.Comment == "" && !h.CompilationSet && h.ReleaseType == "" &&
+		!h.RatingSet && !h.ReplayGainTrackGainSet && !h.ReplayGainAlbumGainSet &&
+		!h.ReplayGainTrackPeakSet && !h.ReplayGainAlbumPeakSet &&
+		h.Comment == "" && !h.CompilationSet && h.ReleaseType == "" &&
 		h.RecordingMBID == "" && h.ReleaseMBID == "" &&
 		h.ReleaseGroupMBID == "" && h.ArtistMBID == ""
 }
@@ -181,12 +198,21 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 	h.AlbumArtistMBID = firstTagValue(lookup, "musicbrainz_albumartistid", "musicbrainz album artist id")
 	h.Genres = decodeGenres(splitTagValues(firstTagValue(lookup, "genre")))
 	h.Composer = firstTagValue(lookup, "composer", "tcom", "writer", "©wrt")
+	h.Work = firstTagValue(lookup, "work", "grp1", "©wrk")
+	h.Movement = firstTagValue(lookup, "movement", "movementname", "movement_name", "mvnm", "©mvn")
+	h.MovementNumber = leadingInt(firstTagValue(lookup, "movementnumber", "movement_number", "mvin", "©mvi", "movementindex"))
+	h.Conductor = firstTagValue(lookup, "conductor", "tpe3", "©con")
+	h.DiscSubtitle = firstTagValue(lookup, "discsubtitle", "disc_subtitle", "tsst", "setsubtitle", "set_subtitle")
 	h.ArtistSort = firstTagValue(lookup, "artistsort", "artist_sort", "sort_artist", "tsop", "soar")
 	h.AlbumSort = firstTagValue(lookup, "albumsort", "album_sort", "sort_album", "tsoa", "soal")
 	h.AlbumArtistSort = firstTagValue(lookup, "albumartistsort", "album_artist_sort", "sort_album_artist", "tso2", "soaa")
 	h.Lyrics = firstTagValue(lookup, "lyrics", "unsyncedlyrics", "unsynchronized_lyrics", "uslt", "©lyr")
 	h.BPM, h.BPMSet = parseTagNumber(firstTagValue(lookup, "bpm", "tbpm", "tmpo"))
 	h.Rating, h.RatingSet = parseTagNumber(firstTagValue(lookup, "rating", "popularimeter", "popm", "rtng"))
+	h.ReplayGainTrackGain, h.ReplayGainTrackGainSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_track_gain", "replaygain track gain", "replaygain-track-gain"))
+	h.ReplayGainAlbumGain, h.ReplayGainAlbumGainSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_album_gain", "replaygain album gain", "replaygain-album-gain"))
+	h.ReplayGainTrackPeak, h.ReplayGainTrackPeakSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_track_peak", "replaygain track peak", "replaygain-track-peak"))
+	h.ReplayGainAlbumPeak, h.ReplayGainAlbumPeakSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_album_peak", "replaygain album peak", "replaygain-album-peak"))
 	h.Comment = firstTagValue(lookup, "comment", "comm", "description", "©cmt")
 	h.Compilation, h.CompilationSet = parseTagBool(firstTagValue(lookup, "compilation", "tcmp", "cpil"))
 
@@ -331,6 +357,14 @@ func parseTagBool(value string) (bool, bool) {
 	default:
 		return false, false
 	}
+}
+
+func parseReplayGainNumber(value string) (float64, bool) {
+	trimmed := strings.TrimSpace(value)
+	if len(trimmed) >= 2 && strings.EqualFold(trimmed[len(trimmed)-2:], "db") {
+		trimmed = strings.TrimSpace(trimmed[:len(trimmed)-2])
+	}
+	return parseTagNumber(trimmed)
 }
 
 func parseTagNumber(value string) (float64, bool) {

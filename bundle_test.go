@@ -167,6 +167,8 @@ func TestBundleDeclaresExtendedHydrationFields(t *testing.T) {
 		"album-sort": "text", "album-artist-sort": "text", "lyrics": "text",
 		"bpm": "number", "rating": "number", "comment": "text",
 		"musicbrainz-release-group-id": "text",
+		"work":                         "text", "movement": "text", "movement-number": "number",
+		"conductor": "text", "disc-subtitle": "text",
 	}
 	for name, fieldType := range want {
 		if types[name] != fieldType {
@@ -309,5 +311,127 @@ func TestBundleCalendarDeclaration(t *testing.T) {
 	}
 	if len(b.Calendar.DateFields) != 1 || b.Calendar.DateFields[0] != "release-date" {
 		t.Fatalf("DateFields = %v, want [release-date]", b.Calendar.DateFields)
+	}
+}
+
+func TestBundleReplayGainMediaFields(t *testing.T) {
+	types := map[string]string{}
+	for _, field := range Bundle().MediaFields {
+		types[field.Name] = field.Type
+	}
+	for _, name := range []string{
+		"replaygain-track-gain",
+		"replaygain-album-gain",
+		"replaygain-track-peak",
+		"replaygain-album-peak",
+	} {
+		if types[name] != "number" {
+			t.Errorf("field %q type = %q, want number", name, types[name])
+		}
+	}
+}
+
+func TestBundleLockableMediaFieldsAndSubtitle(t *testing.T) {
+	b := Bundle()
+	if err := sdk.ValidateBundle(b); err != nil {
+		t.Fatalf("ValidateBundle: %v", err)
+	}
+	if len(b.LockableMediaFields) == 0 {
+		t.Fatal("LockableMediaFields is empty")
+	}
+	if len(b.MediaSubtitle) != 1 || b.MediaSubtitle[0]["en"] != "{album}" {
+		t.Errorf("MediaSubtitle = %+v, want [{en:{album}}]", b.MediaSubtitle)
+	}
+}
+
+func TestBundleArtistDetailUsesArtistScopedTracks(t *testing.T) {
+	b := Bundle()
+	var artistDetail *sdk.LayoutSpec
+	for i := range b.Layouts {
+		if b.Layouts[i].ID == "artist-detail" {
+			artistDetail = &b.Layouts[i]
+			break
+		}
+	}
+	if artistDetail == nil {
+		t.Fatal("artist-detail layout not found")
+	}
+	var foundTracks bool
+	for _, sec := range artistDetail.Sections {
+		if sec.Source.Kind == "entity-items" && sec.Source.EntityKind == "album" {
+			t.Errorf("section %q lists albums without scoping them to the artist", sec.ID)
+		}
+		if sec.ID == "artist-tracks" && sec.Source.Kind == "entity-media" {
+			foundTracks = true
+		}
+	}
+	if !foundTracks {
+		t.Errorf("artist-detail layout missing artist-scoped tracks: %+v", artistDetail.Sections)
+	}
+}
+
+func TestBundleAppearsOnRelationAttributeMap(t *testing.T) {
+	b := Bundle()
+	for _, scraper := range b.Scrapers {
+		if scraper.ID != "musicbrainz" && scraper.ID != MusicBrainzArtistScraperID {
+			continue
+		}
+		var checked bool
+		for _, em := range scraper.EntityMaps {
+			if em.Relation == "appears-on" {
+				checked = true
+				if got := em.RelationAttributeMap["credited-as"]; got != "name" {
+					t.Errorf("%s appears-on RelationAttributeMap[credited-as] = %q, want name", scraper.ID, got)
+				}
+			}
+		}
+		if !checked {
+			t.Errorf("%s missing appears-on EntityMap", scraper.ID)
+		}
+	}
+}
+
+func TestBundleHomeRows(t *testing.T) {
+	b := Bundle()
+	if err := sdk.ValidateBundle(b); err != nil {
+		t.Fatalf("ValidateBundle: %v", err)
+	}
+	if len(b.HomeRows) == 0 || len(b.HomeRows) > sdk.MaxHomeRows {
+		t.Fatalf("len(HomeRows) = %d, want 1..%d", len(b.HomeRows), sdk.MaxHomeRows)
+	}
+	var suggested []string
+	for _, row := range b.HomeRows {
+		if row.Suggested {
+			suggested = append(suggested, row.ID)
+		}
+	}
+	if len(suggested) != sdk.MaxSuggestedHomeRows {
+		t.Fatalf("suggested HomeRows = %v (len %d), want %d", suggested, len(suggested), sdk.MaxSuggestedHomeRows)
+	}
+	if suggested[0] != "recently-played" || suggested[1] != "recently-added" {
+		t.Errorf("suggested HomeRows = %v, want [recently-played recently-added]", suggested)
+	}
+}
+
+func TestBundleDeclaresArtistProfileFields(t *testing.T) {
+	b := Bundle()
+	var artist *sdk.EntityKind
+	for i := range b.EntityKinds {
+		if b.EntityKinds[i].Name == "artist" {
+			artist = &b.EntityKinds[i]
+			break
+		}
+	}
+	if artist == nil {
+		t.Fatal("artist EntityKind not found")
+	}
+	types := map[string]string{}
+	for _, field := range artist.Fields {
+		types[field.Name] = field.Type
+	}
+	for _, name := range []string{"biography", "country"} {
+		if got := types[name]; got != "text" {
+			t.Errorf("artist field %q type = %q, want text", name, got)
+		}
 	}
 }
