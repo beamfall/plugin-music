@@ -115,6 +115,7 @@ type Hydration struct {
 	BPMSet                 bool
 	Rating                 float64
 	RatingSet              bool
+	ContentAdvisory        string
 	ReplayGainTrackGain    float64
 	ReplayGainTrackGainSet bool
 	ReplayGainAlbumGain    float64
@@ -137,6 +138,7 @@ type Hydration struct {
 	ReleaseMBID      string
 	ReleaseGroupMBID string
 	ArtistMBID       string
+	ArtistMBIDs      []string
 	// Sources records field-level provenance for values derived outside tags.
 	// In particular, folder fallbacks are explicitly marked "path" so callers
 	// can distinguish inferred grouping metadata from embedded metadata.
@@ -153,7 +155,7 @@ func (h Hydration) Empty() bool {
 		h.MovementNumber == 0 && h.Conductor == "" && h.DiscSubtitle == "" &&
 		h.ArtistSort == "" && h.AlbumSort == "" &&
 		h.AlbumArtistSort == "" && h.Lyrics == "" && !h.BPMSet &&
-		!h.RatingSet && !h.ReplayGainTrackGainSet && !h.ReplayGainAlbumGainSet &&
+		!h.RatingSet && h.ContentAdvisory == "" && !h.ReplayGainTrackGainSet && !h.ReplayGainAlbumGainSet &&
 		!h.ReplayGainTrackPeakSet && !h.ReplayGainAlbumPeakSet &&
 		h.Comment == "" && !h.CompilationSet && h.ReleaseType == "" &&
 		h.RecordingMBID == "" && h.ReleaseMBID == "" &&
@@ -194,8 +196,8 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 		}
 		seenArtists[key] = true
 		credit := Credit{Artist: artist, CreditedAs: artist}
-		if i < len(artistMBIDs) {
-			credit.MBID = artistMBIDs[i]
+		if i < len(artistMBIDs) && mbidPattern.MatchString(artistMBIDs[i]) {
+			credit.MBID = strings.ToLower(artistMBIDs[i])
 		}
 		h.Credits = append(h.Credits, credit)
 	}
@@ -204,7 +206,7 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 	// spelling, since (unlike the MusicBrainz TXXX free-text frames below) it
 	// is always a standard, non-free-text frame.
 	h.AlbumArtist = firstTagValue(lookup, "album_artist", "albumartist")
-	h.AlbumArtistMBID = firstScalarTagValue(firstTagValue(lookup, "musicbrainz_albumartistid", "musicbrainz album artist id"))
+	h.AlbumArtistMBID = firstValidMBID(firstTagValue(lookup, "musicbrainz_albumartistid", "musicbrainz album artist id"))
 	h.Genres = decodeGenres(splitTagValues(firstTagValue(lookup, "genre")))
 	h.Composer = firstTagValue(lookup, "composer", "tcom", "writer", "©wrt")
 	h.Work = firstTagValue(lookup, "work", "grp1", "©wrk")
@@ -218,6 +220,14 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 	h.Lyrics = firstTagValue(lookup, "lyrics", "unsyncedlyrics", "unsynchronized_lyrics", "uslt", "©lyr")
 	h.BPM, h.BPMSet = parseTagNumber(firstTagValue(lookup, "bpm", "tbpm", "tmpo"))
 	h.Rating, h.RatingSet = parseNormalizedRating(lookup)
+	switch strings.ToLower(firstTagValue(lookup, "rtng")) {
+	case "1", "4", "explicit":
+		h.ContentAdvisory = "explicit"
+	case "2", "clean":
+		h.ContentAdvisory = "clean"
+	case "0", "none":
+		h.ContentAdvisory = "none"
+	}
 	h.ReplayGainTrackGain, h.ReplayGainTrackGainSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_track_gain", "replaygain track gain", "replaygain-track-gain"))
 	h.ReplayGainAlbumGain, h.ReplayGainAlbumGainSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_album_gain", "replaygain album gain", "replaygain-album-gain"))
 	h.ReplayGainTrackPeak, h.ReplayGainTrackPeakSet = parseReplayGainNumber(firstTagValue(lookup, "replaygain_track_peak", "replaygain track peak", "replaygain-track-peak"))
@@ -225,10 +235,13 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 	h.Comment = firstTagValue(lookup, "comment", "comm", "description", "©cmt")
 	h.Compilation, h.CompilationSet = parseTagBool(firstTagValue(lookup, "compilation", "tcmp", "cpil"))
 
-	h.RecordingMBID = firstScalarTagValue(firstTagValue(lookup, "musicbrainz_trackid", "musicbrainz track id", "musicbrainz_recordingid"))
-	h.ReleaseMBID = firstScalarTagValue(firstTagValue(lookup, "musicbrainz_albumid", "musicbrainz album id"))
-	h.ReleaseGroupMBID = firstScalarTagValue(firstTagValue(lookup, "musicbrainz_releasegroupid", "musicbrainz release group id"))
-	h.ArtistMBID = firstScalarTagValue(firstTagValue(lookup, "musicbrainz_artistid", "musicbrainz artist id"))
+	h.RecordingMBID = firstValidMBID(firstTagValue(lookup, "musicbrainz_trackid", "musicbrainz track id", "musicbrainz_recordingid"))
+	h.ReleaseMBID = firstValidMBID(firstTagValue(lookup, "musicbrainz_albumid", "musicbrainz album id"))
+	h.ReleaseGroupMBID = firstValidMBID(firstTagValue(lookup, "musicbrainz_releasegroupid", "musicbrainz release group id"))
+	h.ArtistMBIDs = validArtistMBIDs(artistMBIDs)
+	if len(h.ArtistMBIDs) > 0 {
+		h.ArtistMBID = h.ArtistMBIDs[0]
+	}
 
 	deriveHydrationFromPath(&h, path)
 	if includeSidecar && h.Lyrics == "" {
@@ -472,21 +485,17 @@ func parseReleaseDate(v string) (time.Time, int) {
 	return time.Time{}, 0
 }
 
-// splitTagValues splits a multi-valued tag on the NUL separator FFmpeg uses for
-// repeated frames and the ";" delimiter, trimming and dropping empties. "/" is
-// NOT a delimiter (e.g. "A/B" stays one value). A single-valued tag returns one
-// element. No "feat." splitting — the values are taken literally.
+// Preserve empty positions through artist/identifier pairing.
 func splitTagValuesRaw(v string) []string {
 	v = strings.TrimSpace(v)
 	if v == "" {
 		return nil
 	}
 	fields := strings.Split(strings.ReplaceAll(v, "\x00", ";"), ";")
-	out := make([]string, len(fields))
 	for i, f := range fields {
-		out[i] = strings.TrimSpace(f)
+		fields[i] = strings.TrimSpace(f)
 	}
-	return out
+	return fields
 }
 
 // firstValidMBID returns the first value in a potentially multi-valued tag that
@@ -500,18 +509,17 @@ func firstValidMBID(raw string) string {
 	return ""
 }
 
-// firstScalarTagValue returns the first valid MBID in raw if any exists, else
-// the first non-empty scalar element.
-func firstScalarTagValue(raw string) string {
-	if id := firstValidMBID(raw); id != "" {
-		return id
-	}
-	for _, part := range splitTagValuesRaw(raw) {
-		if part != "" {
-			return part
+func validArtistMBIDs(parts []string) []string {
+	var ids []string
+	seen := make(map[string]bool)
+	for _, part := range parts {
+		id := strings.ToLower(part)
+		if mbidPattern.MatchString(id) && !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
 		}
 	}
-	return ""
+	return ids
 }
 
 // parseNormalizedRating reads rating / POPM / popularimeter (excluding MP4 rtng
@@ -557,17 +565,9 @@ func parseNormalizedRating(lookup map[string]string) (float64, bool) {
 }
 
 func splitTagValues(v string) []string {
-	v = strings.TrimSpace(v)
-	if v == "" {
-		return nil
-	}
-	fields := strings.FieldsFunc(v, func(r rune) bool {
-		return r == '\x00' || r == ';'
-	})
 	var out []string
 	seen := map[string]bool{}
-	for _, f := range fields {
-		f = strings.TrimSpace(f)
+	for _, f := range splitTagValuesRaw(v) {
 		if f == "" || seen[strings.ToLower(f)] {
 			continue
 		}

@@ -51,7 +51,7 @@ func TestListenBrainzAdapterPostsTokenListen(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	})
 	if err != nil {
@@ -63,7 +63,7 @@ func TestListenBrainzAdapterPostsTokenListen(t *testing.T) {
 	if gotPath != "/1/submit-listens" {
 		t.Errorf("path = %q, want /1/submit-listens", gotPath)
 	}
-	if !strings.Contains(gotBody, "mbid-123") || !strings.Contains(gotBody, "Some Track") {
+	if !strings.Contains(gotBody, testRecordingID) || !strings.Contains(gotBody, "Some Track") {
 		t.Errorf("body missing identity/title: %s", gotBody)
 	}
 }
@@ -220,16 +220,16 @@ func TestListenBrainzAdapterEnrichesMetadataWhenPresent(t *testing.T) {
 			Title: "Some Track",
 			Music: scrobble.MusicMetadata{
 				Artist: "An Artist", Album: "An Album",
-				ArtistMBID: "artist-mbid-1", ReleaseMBID: "release-mbid-2",
+				ArtistMBID: testArtistID + ";invalid;" + testOtherArtistID + ";" + testArtistID, ReleaseMBID: testReleaseID,
 			},
 			WatchedAt: time.Unix(1_700_000_000, 0),
 		},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	}); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	for _, want := range []string{"An Artist", "An Album", "artist_name", "release_name", "artist-mbid-1", "release-mbid-2", "artist_mbids", "release_mbid"} {
+	for _, want := range []string{"An Artist", "An Album", "artist_name", "release_name", `"artist_mbids":["` + testArtistID + `","` + testOtherArtistID + `"]`, testReleaseID, "release_mbid"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("ListenBrainz body missing %q: %s", want, body)
 		}
@@ -249,7 +249,7 @@ func TestListenBrainzAdapterDegradesWhenMetadataAbsent(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	if err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	}); err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -531,7 +531,7 @@ func TestListenBrainzAdapterNon2xxResponseReturnsError(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	})
 	if err == nil {
@@ -583,7 +583,7 @@ func TestListenBrainzAdapterRateLimitedReturnsTypedError(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	})
 	if !errors.Is(err, ErrRateLimited) {

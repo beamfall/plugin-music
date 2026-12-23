@@ -3,6 +3,7 @@ package music
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,67 @@ import (
 
 	sdk "github.com/beamfall/plugin-sdk"
 )
+
+func TestRecordingIDExtendedHeaderAndFlags(t *testing.T) {
+	tag := id3v24TXXX("MusicBrainz Track Id", testRecordingID)
+	tag[5] = 0x40
+	tag = append(tag[:10:10], append([]byte{0, 0, 0, 6, 1, 0}, tag[10:]...)...)
+	copy(tag[6:], synchsafeBytes(len(tag)-10))
+	if got, err := musicBrainzRecordingID(t.Context(), bytes.NewReader(tag)); err != nil || got != testRecordingID {
+		t.Fatalf("extended header: %q %v", got, err)
+	}
+	tag[16+9] = 0x04
+	if got, err := musicBrainzRecordingID(t.Context(), bytes.NewReader(tag)); err != nil || got != "" {
+		t.Fatalf("encrypted frame: %q %v", got, err)
+	}
+}
+
+func TestPlaylistContainerRecordingIDs(t *testing.T) {
+	comment := []byte("MUSICBRAINZ_TRACKID=" + testRecordingID)
+	body := binary.LittleEndian.AppendUint32(nil, 0)
+	body = binary.LittleEndian.AppendUint32(body, 1)
+	body = binary.LittleEndian.AppendUint32(body, uint32(len(comment)))
+	body = append(body, comment...)
+	flac := append([]byte("fLaC\x84\x00\x00"), byte(len(body)))
+	flac = append(flac, body...)
+
+	atom := func(kind string, contents ...[]byte) []byte {
+		payload := bytes.Join(contents, nil)
+		out := binary.BigEndian.AppendUint32(nil, uint32(8+len(payload)))
+		return append(append(out, kind...), payload...)
+	}
+	field := atom("----", atom("mean", []byte("\x00\x00\x00\x00com.apple.iTunes")),
+		atom("name", []byte("\x00\x00\x00\x00MusicBrainz Track Id")),
+		atom("data", make([]byte, 8), []byte(testRecordingID)))
+	mp4 := append(atom("ftyp", []byte("M4A ")), atom("mdat", []byte("audio"))...)
+	mp4 = append(mp4, atom("moov", atom("udta", atom("meta", make([]byte, 4), atom("ilst", field))))...)
+	for name, data := range map[string][]byte{"flac": flac, "m4a": mp4} {
+		got, err := musicBrainzRecordingID(t.Context(), bytes.NewReader(data))
+		if err != nil || got != testRecordingID {
+			t.Errorf("%s: id=%q err=%v", name, got, err)
+		}
+		for i := range data {
+			if id, err := musicBrainzRecordingID(t.Context(), bytes.NewReader(data[:i])); id != "" || err != nil {
+				t.Fatalf("%s truncated at %d: %q %v", name, i, id, err)
+			}
+		}
+	}
+}
+
+func TestM3UPathDecodingStaysConfined(t *testing.T) {
+	dir := t.TempDir()
+	for _, path := range []string{`disc\song%20one.flac`, "file://" + filepath.ToSlash(dir) + "/disc/song%20one.flac"} {
+		_, got, err := localM3UMediaPath(dir, path)
+		if err != nil || got != filepath.Join(dir, "disc", "song one.flac") {
+			t.Errorf("%q: %q %v", path, got, err)
+		}
+	}
+	for _, path := range []string{"file://other.example/audio.mp3", `disc\..\song.flac`, "file:///tmp/%2E%2E/song.flac"} {
+		if _, _, err := localM3UMediaPath(dir, path); err == nil {
+			t.Errorf("accepted %q", path)
+		}
+	}
+}
 
 func TestLocalM3USource(t *testing.T) {
 	dir := t.TempDir()
@@ -280,11 +342,15 @@ func TestLocalM3USourceUFIDAndSkipBadEntries(t *testing.T) {
 		emitted = append(emitted, page...)
 		return nil
 	})
-	if err == nil {
-		t.Fatal("expected error reporting missing.mp3")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if len(emitted) != 1 || len(emitted[0].ExternalIDs) != 1 || emitted[0].ExternalIDs[0].Value != mbid {
 		t.Fatalf("emitted = %+v, want ufid.mp3 with mbid %s", emitted, mbid)
+	}
+	items, err := (localM3USource{path: playlist}).Items(t.Context())
+	if err != nil || len(items) != 1 || items[0].CollectionMember.Position != 1 || items[0].Path != emitted[0].Path {
+		t.Fatalf("mixed playlist Items = %+v, %v", items, err)
 	}
 }
 

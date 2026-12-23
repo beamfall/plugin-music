@@ -86,7 +86,7 @@ func (Scorer) Score(candidate sdk.Candidate, parsed sdk.ParsedMedia) float64 {
 	if !hasLetter(parsed.Title) {
 		return letterlessScale * score
 	}
-	if parsed.Year == 0 && isGenericNoYearTitle(parsed.Title) {
+	if (parsed.Year == 0 || candidate.Year == 0) && isGenericNoYearTitle(parsed.Title) {
 		return letterlessScale * score
 	}
 	return score

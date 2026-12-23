@@ -41,7 +41,7 @@ const navidromeFixture = `{
 
 // TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection proves a
 // Navidrome playlist imports as an sdk.SmartCollection static snapshot
-// (name + member count) — the seam's only collections mechanism — carrying no Path/Scrobble.
+// with ordered member identities and no top-level play.
 func TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection(t *testing.T) {
 	got, err := ParseNavidromeJSON(strings.NewReader(navidromeFixture))
 	if err != nil {
@@ -59,6 +59,11 @@ func TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection(t *testing.T) {
 		}
 		if item.SmartCollection.MemberCount != 2 {
 			t.Errorf("SmartCollection.MemberCount = %d, want 2", item.SmartCollection.MemberCount)
+		}
+		c := item.SmartCollection
+		if !c.CurrentMembersPresent || c.Identity == "" || len(c.CurrentMembers) != 2 ||
+			c.CurrentMembers[0].Scrobble.Track != "Roygbiv" || c.CurrentMembers[1].Scrobble.Track != "Xtal" {
+			t.Fatalf("ordered snapshot lost: %+v", c)
 		}
 		if item.Scrobble.Present {
 			t.Error("playlist item carries a Present scrobble, want none")
@@ -340,18 +345,32 @@ func TestNavidromeSourceCategoriesDefensiveCopy(t *testing.T) {
 	}
 }
 
-func TestNavidromeEmptySelectionStillValidatesEntireExport(t *testing.T) {
+func TestNavidromeSnapshotIdentitiesAndLimits(t *testing.T) {
+	payload := `{"playlists":[{"id":"stable","name":"Mix","tracks":[{"path":"/music/one.flac"},{"mbid":"` + testRecordingID + `"},{"artist":"A","title":"Third"}]}]}`
+	items, err := ParseNavidromeJSON(strings.NewReader(payload))
+	if err != nil || len(items) != 1 {
+		t.Fatalf("snapshot: %+v %v", items, err)
+	}
+	c := items[0].SmartCollection
+	if c.Identity != "id:stable" || !c.CurrentMembersPresent || c.MemberCount != 3 || len(c.CurrentMembers) != 3 ||
+		c.CurrentMembers[0].Path != "/music/one.flac" || len(c.CurrentMembers[1].ExternalIDs) != 1 || c.CurrentMembers[1].ExternalIDs[0].Value != testRecordingID || c.CurrentMembers[2].Scrobble.Track != "Third" {
+		t.Fatalf("members: %+v", c)
+	}
+	over := strings.TrimSuffix(payload, "}") + `,"plays":[{"track":"T","play_count":99997}]}`
+	if _, err := ParseNavidromeJSON(strings.NewReader(over)); !errors.Is(err, ErrNavidromeExpansionLimit) {
+		t.Fatalf("combined member + play limit: %v", err)
+	}
+}
+
+func TestNavidromeEmptySelectionIgnoresUnselectedCounts(t *testing.T) {
 	path := t.TempDir() + "/navidrome.json"
 	input := `{"plays":[{"artist":"A","track":"B","play_count":100001}]}`
 	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 	items, err := NewNavidromeSourceForCategories(path, nil).Items(t.Context()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
-	if !errors.Is(err, ErrNavidromeExpansionLimit) {
-		t.Fatalf("err = %v, want ErrNavidromeExpansionLimit", err)
-	}
-	if items != nil {
-		t.Fatalf("items = %#v, want nil", items)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("items = %#v, error = %v, want empty selection", items, err)
 	}
 }
 
@@ -523,7 +542,11 @@ func TestNavidromeValidatesOnlySelectedCategories(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Stream(Collections only) err = %v", err)
 	}
-	if len(got) != 1 || got[0].SmartCollection.Name != "Mix" {
+	if len(got) != 1 || got[0].SmartCollection.Name != "Mix" || len(got[0].SmartCollection.CurrentMembers) != 1 || got[0].SmartCollection.CurrentMembers[0].Scrobble.Track != "T" {
 		t.Fatalf("got = %+v, want 1 playlist Mix", got)
+	}
+	items, err := src.Items(t.Context())
+	if err != nil || !reflect.DeepEqual(items, got) {
+		t.Fatalf("Items differs from Stream: %+v, %v", items, err)
 	}
 }

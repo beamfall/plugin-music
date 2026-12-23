@@ -366,17 +366,17 @@ func (a *ListenBrainzAdapter) Submit(ctx context.Context, s scrobble.Scrobble) e
 	if s.Event.WatchedAt.IsZero() {
 		return fmt.Errorf("scrobble %s: zero watched timestamp", ServiceListenBrainz)
 	}
-	recMBID := firstScalarTagValue(s.Identity.Value)
+	recMBID := firstValidMBID(s.Identity.Value)
 	if recMBID == "" {
 		return fmt.Errorf("scrobble %s: missing recording mbid", ServiceListenBrainz)
 	}
 	additionalInfo := map[string]any{
 		"recording_mbid": recMBID,
 	}
-	if artistMBID := firstScalarTagValue(s.Event.Music.ArtistMBID); artistMBID != "" {
-		additionalInfo["artist_mbids"] = []string{artistMBID}
+	if ids := validArtistMBIDs(splitTagValuesRaw(s.Event.Music.ArtistMBID)); len(ids) > 0 {
+		additionalInfo["artist_mbids"] = ids
 	}
-	if releaseMBID := firstScalarTagValue(s.Event.Music.ReleaseMBID); releaseMBID != "" {
+	if releaseMBID := firstValidMBID(s.Event.Music.ReleaseMBID); releaseMBID != "" {
 		additionalInfo["release_mbid"] = releaseMBID
 	}
 	trackMetadata := map[string]any{

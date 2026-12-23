@@ -65,6 +65,7 @@ func Bundle() sdk.Bundle {
 			"media.lyrics",
 			"media.bpm",
 			"media.rating",
+			"media.content-advisory",
 			"media.comment",
 			"media.track-number",
 			"media.disc-number",
@@ -165,6 +166,8 @@ func Bundle() sdk.Bundle {
 				Label: sdk.LocaleString{"en": "BPM", "fr": "BPM"}},
 			{Name: "rating", Type: "number", Sortable: true,
 				Label: sdk.LocaleString{"en": "Rating", "fr": "Note"}},
+			{Name: "content-advisory", Type: "text", Filterable: true,
+				Label: sdk.LocaleString{"en": "Content Advisory", "fr": "Avertissement de contenu"}},
 			{Name: "comment", Type: "text",
 				Label: sdk.LocaleString{"en": "Comment", "fr": "Commentaire"}},
 			{Name: "track-number", Type: "number", Sortable: true,
@@ -209,30 +212,6 @@ func Bundle() sdk.Bundle {
 				Label: sdk.LocaleString{"en": "ReplayGain Track Peak", "fr": "Pic de piste ReplayGain"}},
 			{Name: "replaygain-album-peak", Type: "number",
 				Label: sdk.LocaleString{"en": "ReplayGain Album Peak", "fr": "Pic d'album ReplayGain"}},
-		},
-		LockableMediaFields: []string{
-			"title",
-			"sortTitle",
-			"summary",
-			"year",
-			"media.album",
-			"media.composer",
-			"media.compilation",
-			"media.artist-sort",
-			"media.album-sort",
-			"media.album-artist-sort",
-			"media.lyrics",
-			"media.bpm",
-			"media.rating",
-			"media.comment",
-			"media.track-number",
-			"media.disc-number",
-			"media.release-year",
-			"media.release-date",
-			"media.musicbrainz-recording-id",
-			"media.musicbrainz-release-id",
-			"media.musicbrainz-release-group-id",
-			sdk.MediaFieldKeyPrefix + ReleaseTypeField,
 		},
 		EntityKinds: []sdk.EntityKind{
 			{
@@ -549,11 +528,11 @@ func Bundle() sdk.Bundle {
 				},
 				// MusicBrainz serves no images itself. A recording carries
 				// its releases (inc=releases on lookup; inline on search
-				// results), so the first release's MBID renders into Cover
+				// results), so the first release reporting front art supplies Cover
 				// Art Archive front-cover URLs for the Track.
 				ArtworkMap: map[string]string{
-					"poster": "releases.0.id",
-					"thumb":  "releases.0.id",
+					"poster": "releases[cover-art-archive.front=true].id",
+					"thumb":  "releases[cover-art-archive.front=true].id",
 				},
 				ArtworkURLTemplates: map[string]string{
 					"poster": "https://coverartarchive.org/release/{value}/front",
@@ -576,7 +555,7 @@ func Bundle() sdk.Bundle {
 					// Front cover of the release — gated on front == true.
 					"poster": "images[front=true].image",
 					// 500px thumbnail for shelf/grid cards.
-					"thumb": "images[front=true].thumbnails.500",
+					"thumb": "images[front=true].thumbnails.500||images[front=true].thumbnails.small||images[front=true].image",
 				},
 			},
 			fanartTVArtistScraper(),
