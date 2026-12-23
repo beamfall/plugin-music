@@ -460,3 +460,16 @@ func TestRatingOneIsOneStar(t *testing.T) {
 		}
 	}
 }
+
+// The keys are the ones ffprobe reports for an M4A carrying an rtng atom.
+func TestMP4AdvisoryIsNotAStarRating(t *testing.T) {
+	for raw, want := range map[string]string{"0": "none", "1": "explicit", "2": "clean", "4": "explicit"} {
+		h := MapHydration(map[string]string{"major_brand": "M4A ", "rating": raw}, "/x.m4a")
+		if h.RatingSet || h.ContentAdvisory != want {
+			t.Errorf("rating %q = %v (set %v), advisory %q, want %q", raw, h.Rating, h.RatingSet, h.ContentAdvisory, want)
+		}
+	}
+	if h := MapHydration(map[string]string{"major_brand": "M4A ", "rating": "80"}, "/x.m4a"); h.Rating != 4 {
+		t.Errorf("freeform MP4 rating = %v, want 4", h.Rating)
+	}
+}

@@ -219,8 +219,15 @@ func mapHydration(tags map[string]string, path string, includeSidecar bool) Hydr
 	h.AlbumArtistSort = firstTagValue(lookup, "albumartistsort", "album_artist_sort", "sort_album_artist", "tso2", "soaa")
 	h.Lyrics = firstTagValue(lookup, "lyrics", "unsyncedlyrics", "unsynchronized_lyrics", "uslt", "©lyr")
 	h.BPM, h.BPMSet = parseTagNumber(firstTagValue(lookup, "bpm", "tbpm", "tmpo"))
+	advisory := firstTagValue(lookup, "rtng")
+	// FFmpeg reports the MP4 rtng advisory atom under the key "rating".
+	if raw := firstTagValue(lookup, "rating"); advisory == "" && firstTagValue(lookup, "major_brand") != "" &&
+		(raw == "0" || raw == "1" || raw == "2" || raw == "4") {
+		advisory = raw
+		delete(lookup, "rating")
+	}
 	h.Rating, h.RatingSet = parseNormalizedRating(lookup)
-	switch strings.ToLower(firstTagValue(lookup, "rtng")) {
+	switch strings.ToLower(advisory) {
 	case "1", "4", "explicit":
 		h.ContentAdvisory = "explicit"
 	case "2", "clean":
