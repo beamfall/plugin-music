@@ -335,10 +335,8 @@ func Bundle() sdk.Bundle {
 					Title:       sdk.LocaleString{"en": "Tracks", "fr": "Pistes"},
 					ArtworkSlot: "poster", Source: sdk.SourceSpec{Kind: "entity-media"}},
 			}},
+			// Keep Albums on the home grid: entity-items ignores the detail entity ID.
 			{ID: "artist-detail", Role: "detail", EntityKind: "artist", Sections: []sdk.SectionSpec{
-				{ID: "artist-albums", Kind: "shelf",
-					Title:       sdk.LocaleString{"en": "Albums", "fr": "Albums"},
-					ArtworkSlot: "poster", Source: sdk.SourceSpec{Kind: "entity-items", EntityKind: "album"}},
 				{ID: "artist-tracks", Kind: "list",
 					Title:       sdk.LocaleString{"en": "Tracks", "fr": "Pistes"},
 					ArtworkSlot: "poster", Source: sdk.SourceSpec{Kind: "entity-media"}},

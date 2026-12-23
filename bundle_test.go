@@ -344,7 +344,7 @@ func TestBundleLockableMediaFieldsAndSubtitle(t *testing.T) {
 	}
 }
 
-func TestBundleArtistDetailHasAlbumsSection(t *testing.T) {
+func TestBundleArtistDetailUsesArtistScopedTracks(t *testing.T) {
 	b := Bundle()
 	var artistDetail *sdk.LayoutSpec
 	for i := range b.Layouts {
@@ -356,14 +356,17 @@ func TestBundleArtistDetailHasAlbumsSection(t *testing.T) {
 	if artistDetail == nil {
 		t.Fatal("artist-detail layout not found")
 	}
-	var foundAlbums bool
+	var foundTracks bool
 	for _, sec := range artistDetail.Sections {
-		if sec.ID == "artist-albums" && sec.Source.Kind == "entity-items" && sec.Source.EntityKind == "album" {
-			foundAlbums = true
+		if sec.Source.Kind == "entity-items" && sec.Source.EntityKind == "album" {
+			t.Errorf("section %q lists albums without scoping them to the artist", sec.ID)
+		}
+		if sec.ID == "artist-tracks" && sec.Source.Kind == "entity-media" {
+			foundTracks = true
 		}
 	}
-	if !foundAlbums {
-		t.Errorf("artist-detail layout missing artist-albums section: %+v", artistDetail.Sections)
+	if !foundTracks {
+		t.Errorf("artist-detail layout missing artist-scoped tracks: %+v", artistDetail.Sections)
 	}
 }
 
