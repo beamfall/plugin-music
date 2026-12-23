@@ -100,17 +100,17 @@ type Hydration struct {
 	AlbumArtist     string
 	AlbumArtistMBID string
 	// Genres are the GENRE tag values (possibly multi-valued).
-	Genres          []string
-	Composer        string
-	Work            string
-	Movement        string
-	MovementNumber  int
-	Conductor       string
-	DiscSubtitle    string
-	ArtistSort      string
-	AlbumSort       string
-	AlbumArtistSort string
-	Lyrics          string
+	Genres                 []string
+	Composer               string
+	Work                   string
+	Movement               string
+	MovementNumber         int
+	Conductor              string
+	DiscSubtitle           string
+	ArtistSort             string
+	AlbumSort              string
+	AlbumArtistSort        string
+	Lyrics                 string
 	BPM                    float64
 	BPMSet                 bool
 	Rating                 float64
@@ -124,8 +124,8 @@ type Hydration struct {
 	ReplayGainAlbumPeak    float64
 	ReplayGainAlbumPeakSet bool
 	Comment                string
-	Compilation     bool
-	CompilationSet  bool
+	Compilation            bool
+	CompilationSet         bool
 	// ReleaseType is the release's type group (ReleaseTypeAlbum, …) from the
 	// MusicBrainz release-group type tag, else "compilation" for a
 	// compilation; "" when neither says.

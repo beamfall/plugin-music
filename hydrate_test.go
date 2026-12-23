@@ -340,7 +340,7 @@ func TestMapHydrationReplayGain(t *testing.T) {
 	// Zero gain is valid and marks Hydration non-empty.
 	zero := MapHydration(map[string]string{
 		"replaygain_track_gain": "+0.00 dB",
-	}, "track.flac")
+	}, "")
 	if !zero.ReplayGainTrackGainSet || zero.ReplayGainTrackGain != 0 {
 		t.Errorf("zero ReplayGainTrackGain = (%v, %v), want (0, true)", zero.ReplayGainTrackGain, zero.ReplayGainTrackGainSet)
 	}
@@ -413,7 +413,7 @@ func TestMapClassicalAndBoxSetTags(t *testing.T) {
 		{"CONDUCTOR": "C"},
 		{"TSST": "Disc 1"},
 	} {
-		if h := MapHydration(tc, "track.flac"); h.Empty() {
+		if h := MapHydration(tc, ""); h.Empty() {
 			t.Errorf("MapHydration(%v) reported Empty() = true", tc)
 		}
 	}

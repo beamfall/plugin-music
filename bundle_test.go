@@ -167,7 +167,7 @@ func TestBundleDeclaresExtendedHydrationFields(t *testing.T) {
 		"album-sort": "text", "album-artist-sort": "text", "lyrics": "text",
 		"bpm": "number", "rating": "number", "comment": "text",
 		"musicbrainz-release-group-id": "text",
-		"work": "text", "movement": "text", "movement-number": "number",
+		"work":                         "text", "movement": "text", "movement-number": "number",
 		"conductor": "text", "disc-subtitle": "text",
 	}
 	for name, fieldType := range want {
