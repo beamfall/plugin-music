@@ -20,3 +20,14 @@ The plugin SHALL retain valid ordered playlist members, preserve validated artis
 #### Scenario: Generic track name
 - **WHEN** an exact generic title matches but the candidate lacks a year
 - **THEN** the score remains below the automatic match threshold.
+
+### Requirement: Bounded release browsing and aggregate plays
+The artist scraper SHALL request official releases in pages of 100 with offsets starting at zero, up to 500 releases. Album and track covers SHALL require the selected release to confirm front artwork. Navidrome SHALL emit one record per identified track row with a positive integer play count, preserving that count and last-played time. Missing or zero counts SHALL emit no plays.
+
+#### Scenario: Later release without a cover
+- **WHEN** a release from the second page reports `cover-art-archive.front=false`
+- **THEN** assigning its track preserves the release ID and supplies no album or track cover.
+
+#### Scenario: Large play count
+- **WHEN** a track has 100001 plays
+- **THEN** one scrobble record carries `PlayCount=100001` and advances the checkpoint by one.
