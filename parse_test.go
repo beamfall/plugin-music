@@ -274,3 +274,29 @@ func TestParseBracketedYearBeforeLooseText(t *testing.T) {
 		}
 	}
 }
+
+func TestParseKeepsNumberThatIsTitleText(t *testing.T) {
+	for path, want := range map[string]sdk.ParsedMedia{
+		"Prince - 1999.mp3":                      {Title: "1999"},
+		"01 - Prince - 1999.flac":                {Title: "1999", Index: 1},
+		"Artist - 22.mp3":                        {Title: "22"},
+		"Artist_-_22.mp3":                        {Title: "22"},
+		"_22_.mp3":                               {Title: "22", Index: 22},
+		"Artist - Song (Live [London] 1999).mp3": {Title: "Song (Live [London] 1999)"},
+		"1999 (1982).mp3":                        {Title: "1999", Year: 1982},
+		"Prince_-_1999.flac":                     {Title: "1999"},
+		"Prince - 1999 (1982).mp3":               {Title: "1999", Year: 1982},
+		"Artist - Song (Live 1999).mp3":          {Title: "Song (Live 1999)"},
+		"Song [Live 1999].mp3":                   {Title: "Song [Live 1999]"},
+		"Artist - Song (Live) 1999.mp3":          {Title: "Song (Live)", Year: 1999},
+		"Artist - Song 1999.mp3":                 {Title: "Song", Year: 1999},
+		"Artist - Song (1999).mp3":               {Title: "Song", Year: 1999},
+	} {
+		want.Class = "audio"
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != want.Title || got.Year != want.Year || got.Index != want.Index {
+			t.Errorf("Parse(%q) = %q year %d index %d, want %q year %d index %d",
+				path, got.Title, got.Year, got.Index, want.Title, want.Year, want.Index)
+		}
+	}
+}
