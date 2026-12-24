@@ -44,7 +44,9 @@ var (
 	// A tail of nothing but bracketed tags or qualifiers.
 	reBracketTail = regexp.MustCompile(`^(?:\s*[(\[][^()\[\]]*[)\]])+\s*$`)
 	// A dash suffix that qualifies the title before the year.
-	reDashQualifier   = regexp.MustCompile(`(?i)^[\s_.]*-[\s_.]*(?:live|demo|acoustic|remix|edit|mono|stereo|instrumental)\b`)
+	reDashQualifier = regexp.MustCompile(`(?i)^[\s_.]*-[\s_.]*(?:live|demo|acoustic|remix|edit|mono|stereo|instrumental)\b`)
+	// reDashEnd matches text that ends in a spaced dash with a name before it.
+	reDashEnd         = regexp.MustCompile(`[^\s_.-][\s_.]+-[\s_.]*$`)
 	reFormatTag       = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:flac|mp3|aac|alac|ogg|wav|cd|web|vinyl|\d{2,4}\s*k(?:bps)?|\d{2}\s*-?\s*bit)\s*[)\]]`)
 	reRemasterLead    = regexp.MustCompile(`(?i)\bremaster(?:ed)?\s*$`)
 	reRemaster        = regexp.MustCompile(`(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$`)
@@ -105,6 +107,14 @@ func (p *Parser) Parse(path string, probe sdk.ParseProbe) (sdk.ParsedMedia, bool
 		}
 		return parsed, true
 	}
+	// A bracketed year after a number is still the year ("1999 (1982)").
+	if t := fallbackTitle(title); t != "" && year > 0 && reBracketYear.MatchString(rest) {
+		parsed.Title = t
+		if parsed.Year == 0 {
+			parsed.Year = year
+		}
+		return parsed, true
+	}
 
 	// No letter-bearing title (CORE-2313): "05 - 1979.flac" is a numeric
 	// title, not an album year, and "00 -.flac" has nothing after the
@@ -120,8 +130,9 @@ func (p *Parser) Parse(path string, probe sdk.ParseProbe) (sdk.ParsedMedia, bool
 		return sdk.ParsedMedia{}, false
 	}
 	// A bare ordinal stem ("07.flac") carries no separator for
-	// stripTrackPrefix, but it is still the track number.
-	if parsed.Index == 0 && track == 0 && reBareOrdinal.MatchString(parsed.Title) {
+	// stripTrackPrefix, but it is still the track number. After an artist
+	// ("Artist - 22.flac") the number is the title alone.
+	if parsed.Index == 0 && track == 0 && !strings.Contains(name, " - ") && reBareOrdinal.MatchString(parsed.Title) {
 		parsed.Index = atoi(parsed.Title)
 	}
 	return parsed, true
@@ -193,10 +204,18 @@ func splitYear(raw string) (title string, year int) {
 		return raw, 0
 	}
 	y := atoi(raw[loc[2]:loc[3]])
-	if y < 1900 || y > 2099 || reRemasterLead.MatchString(raw[:loc[0]]) {
+	head := raw[:loc[0]]
+	if y < 1900 || y > 2099 || reRemasterLead.MatchString(head) || yearIsTitleText(head) {
 		return raw, 0
 	}
-	return raw[:loc[0]], y
+	return head, y
+}
+
+// yearIsTitleText reports whether a year that ends a name belongs to its title,
+// given the text before it: the whole of a dashed segment ("Prince - 1999"), or
+// the end of a qualifier whose bracket opened earlier ("Song (Live 1999)").
+func yearIsTitleText(head string) bool {
+	return reDashEnd.MatchString(head) || strings.LastIndexAny(head, "([") > strings.LastIndexAny(head, ")]")
 }
 
 // cleanTitle turns a raw title fragment into a display title: "."/"_" → spaces,
