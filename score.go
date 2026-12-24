@@ -122,7 +122,19 @@ func noYearScore(title float64) float64 {
 
 // titleScore is the normalized title similarity in [0,1]: exact match 1.0,
 // containment 0.85, else Jaccard token overlap. Either title blank yields 0.
+//
+// "Rock & Roll" and "Rock and Roll" are one title. An apostrophe is read both
+// as a word break ("Rock'n'Roll" is "Rock n Roll") and as dropped ("Don't" is
+// "Dont", as file names write it), and the better reading counts.
 func titleScore(parsedTitle, candTitle string) float64 {
+	a := strings.ReplaceAll(parsedTitle, "&", " and ")
+	b := strings.ReplaceAll(candTitle, "&", " and ")
+	return max(titleSimilarity(a, b), titleSimilarity(dropApostrophes.Replace(a), dropApostrophes.Replace(b)))
+}
+
+var dropApostrophes = strings.NewReplacer("'", "", "\u2019", "", "\u2018", "", "\u02bc", "", "`", "")
+
+func titleSimilarity(parsedTitle, candTitle string) float64 {
 	a := normalizeTitle(parsedTitle)
 	b := normalizeTitle(candTitle)
 	if a == "" || b == "" {
