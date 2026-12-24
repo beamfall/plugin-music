@@ -1,10 +1,12 @@
 package music
 
 import (
+	"strings"
 	"testing"
 
 	sdk "github.com/beamfall/plugin-sdk"
 	"github.com/beamfall/plugin-sdk/scrobble"
+	"github.com/beamfall/plugin-sdk/sdktest"
 )
 
 // TestBundleImporters asserts the Bundle's dispatch keys (plugin ID and
@@ -117,18 +119,47 @@ func TestCoverArtArchiveScraperSpec(t *testing.T) {
 	if caa == nil {
 		t.Fatal("cover-art-archive scraper not found in bundle")
 	}
-	if got := caa.ArtworkMap["poster"]; got != "images.0.image" {
-		t.Errorf("cover-art-archive ArtworkMap[poster] = %q, want images.0.image", got)
+	if got := caa.ArtworkMap["poster"]; got != "images[front=true].image" {
+		t.Errorf("cover-art-archive ArtworkMap[poster] = %q, want images[front=true].image", got)
 	}
-	if got := caa.ArtworkMap["thumb"]; got != "images.0.thumbnails.500" {
-		t.Errorf("cover-art-archive ArtworkMap[thumb] = %q, want images.0.thumbnails.500", got)
+	if got := caa.ArtworkMap["thumb"]; got != "images[front=true].thumbnails.500||images[front=true].thumbnails.small||images[front=true].image" {
+		t.Errorf("cover-art-archive thumbnail fallback = %q", got)
+	}
+	if caa.MinRequestIntervalMS < 1000 {
+		t.Errorf("cover-art-archive MinRequestIntervalMS = %d, want >= 1000", caa.MinRequestIntervalMS)
+	}
+	doc := map[string]any{"images": []any{
+		map[string]any{"front": false, "image": "https://example.org/back"},
+		map[string]any{"front": true, "image": "https://example.org/front", "thumbnails": map[string]any{"small": "https://example.org/thumb"}},
+	}}
+	// The pinned trace resolves one artwork path at a time. Core tries
+	// alternatives left to right (internal/scrape/scrape.go).
+	for slot, want := range map[string]string{"poster": "https://example.org/front", "thumb": "https://example.org/thumb"} {
+		var got string
+		for path := range strings.SplitSeq(caa.ArtworkMap[slot], "||") {
+			spec := *caa
+			spec.ArtworkMap = map[string]string{slot: path}
+			trace := sdktest.CompileScraperTrace(spec, sdktest.TraceInput{ID: "release", LookupDoc: doc})
+			if got = trace.Artwork[slot]; got != "" {
+				break
+			}
+		}
+		if got != want {
+			t.Errorf("front image %s = %q, want %q", slot, got, want)
+		}
 	}
 
 	if mb == nil {
 		t.Fatal("musicbrainz scraper not found in bundle")
 	}
+	if !strings.Contains(mb.SearchTemplate, "{query.lucene}") {
+		t.Errorf("musicbrainz SearchTemplate = %q, want {query.lucene}", mb.SearchTemplate)
+	}
 	if mb.MinRequestIntervalMS < 1000 {
 		t.Errorf("musicbrainz MinRequestIntervalMS = %d, want >= 1000 (etiquette floor)", mb.MinRequestIntervalMS)
+	}
+	if len(b.LockableMediaFields) == 0 {
+		t.Error("LockableMediaFields must not be empty")
 	}
 }
 
@@ -165,7 +196,7 @@ func TestBundleDeclaresExtendedHydrationFields(t *testing.T) {
 	want := map[string]string{
 		"composer": "text", "compilation": "flag", "artist-sort": "text",
 		"album-sort": "text", "album-artist-sort": "text", "lyrics": "text",
-		"bpm": "number", "rating": "number", "comment": "text",
+		"bpm": "number", "rating": "number", "comment": "text", "content-advisory": "text",
 		"musicbrainz-release-group-id": "text",
 		"work":                         "text", "movement": "text", "movement-number": "number",
 		"conductor": "text", "disc-subtitle": "text",

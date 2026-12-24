@@ -86,7 +86,24 @@ func (Scorer) Score(candidate sdk.Candidate, parsed sdk.ParsedMedia) float64 {
 	if !hasLetter(parsed.Title) {
 		return letterlessScale * score
 	}
+	if (parsed.Year == 0 || candidate.Year == 0) && isGenericNoYearTitle(parsed.Title) {
+		return letterlessScale * score
+	}
 	return score
+}
+
+func isGenericNoYearTitle(title string) bool {
+	norm := normalizeTitle(title)
+	switch norm {
+	case "intro", "outro", "interlude", "untitled", "track", "bonus track", "hidden track",
+		"skit", "prelude", "prologue", "epilogue", "reprise", "silence", "demo",
+		"instrumental", "overture", "theme", "finale":
+		return true
+	}
+	if rest, ok := strings.CutPrefix(norm, "track "); ok && rest != "" && !hasLetter(rest) {
+		return true
+	}
+	return false
 }
 
 // noYearScore is the fail-closed verdict when the filename carried no year: an

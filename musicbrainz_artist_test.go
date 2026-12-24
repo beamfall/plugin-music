@@ -183,8 +183,14 @@ func groupedRows(t *testing.T, level sdk.ChildListing, doc map[string]any) []chi
 func TestMusicBrainzArtistReleaseRows(t *testing.T) {
 	s := musicBrainzArtistScraper(t)
 	level := s.Children[0]
-	if got := strings.ReplaceAll(level.ListTemplate, "{id}", radioheadMBID); got != "/release?artist="+radioheadMBID+"&inc=release-groups+media&limit=100&fmt=json" {
+	if got := strings.ReplaceAll(level.ListTemplate, "{id}", radioheadMBID); got != "/release?artist="+radioheadMBID+"&status=official&inc=release-groups+media&limit=100&offset={offset}&fmt=json" {
 		t.Errorf("release list = %q", got)
+	}
+	if level.PageSize != 100 || s.Children[1].PageSize != 0 {
+		t.Errorf("release/track page sizes = %d/%d, want 100/0", level.PageSize, s.Children[1].PageSize)
+	}
+	if level.MaxItems != 500 || s.Children[1].MaxItems != 500 {
+		t.Errorf("MaxItems = (%d, %d), want (500, 500)", level.MaxItems, s.Children[1].MaxItems)
 	}
 	rows := traceRows(level, level.ItemsPath, loadMusicBrainzFixture(t, "artist-releases.json"))
 	want := []childRow{
@@ -239,6 +245,7 @@ type assignedTrack struct {
 	lookupURL     string
 	fields        map[string]string
 	poster        string
+	thumb         string
 	album         string
 	albumRelease  string
 	albumArtwork  string
@@ -295,10 +302,13 @@ func applyTrack(t *testing.T, s sdk.ScraperSpec, release string, disc, track int
 		lookupURL:     trace.Requests[0].URL,
 		fields:        map[string]string{},
 		poster:        trace.Artwork["poster"],
+		thumb:         trace.Artwork["thumb"],
 		album:         trace.Fields["entity.album.name"],
 		albumRelease:  trace.Fields["entity.album.release"],
-		albumArtwork:  strings.ReplaceAll(album.ArtworkURLTemplate, "{value}", trace.Fields["entity.album.artwork"]),
 		albumArtistID: trace.Fields["entity.album-artist.id"],
+	}
+	if value := trace.Fields["entity.album.artwork"]; value != "" {
+		got.albumArtwork = strings.ReplaceAll(album.ArtworkURLTemplate, "{value}", value)
 	}
 	for k, v := range trace.Fields {
 		switch {
@@ -358,6 +368,22 @@ func TestMusicBrainzArtistLookupAppliesDiscOneTrackSeven(t *testing.T) {
 	if disc2.fields["title"] != "Fake Plastic Trees" || disc2.fields["media.disc-number"] != "2" ||
 		disc2.fields["media.musicbrainz-recording-id"] != "1b65684e-05d8-4c25-b49f-fbf108cac166" {
 		t.Errorf("disc 2 track 1 fields = %v", disc2.fields)
+	}
+}
+
+func TestArtistAssignmentRequiresConfirmedFront(t *testing.T) {
+	s := musicBrainzArtistScraper(t)
+	for _, front := range []any{false, nil} {
+		doc := loadMusicBrainzFixture(t, "release-bends-2cd.json")
+		if front == nil {
+			delete(doc, "cover-art-archive")
+		} else {
+			doc["cover-art-archive"] = map[string]any{"front": front}
+		}
+		got := applyTrack(t, s, bends2CDRelease, 1, 7, doc)
+		if got.poster != "" || got.thumb != "" || got.albumArtwork != "" || got.albumRelease != bends2CDRelease {
+			t.Errorf("front=%v: unexpected assignment %+v", front, got)
+		}
 	}
 }
 

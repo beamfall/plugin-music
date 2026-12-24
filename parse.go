@@ -37,8 +37,17 @@ var (
 	// is never mistaken for a track ordinal.
 	reTrackPrefix = regexp.MustCompile(`^(?:(\d{1,2})[-.])?(\d{1,3})(?:[.\-)]|\s)+`)
 	// A 4-digit year token (1900–2099 range-guarded in code), optionally
-	// parenthesized — some rips fold the album year into the filename.
-	reYear            = regexp.MustCompile(`\(?\b(19\d{2}|20\d{2})\b\)?`)
+	// parenthesized or bracketed — some rips fold the album year into the filename.
+	reYear = regexp.MustCompile(`(?:[(\[]\s*)?\b(19\d{2}|20\d{2})\b\s*[)\]]?\s*$`)
+	// A bracketed year and whatever follows it.
+	reBracketYear = regexp.MustCompile(`[(\[]\s*(19\d{2}|20\d{2})\s*[)\]](.*)$`)
+	// A tail of nothing but bracketed tags or qualifiers.
+	reBracketTail = regexp.MustCompile(`^(?:\s*[(\[][^()\[\]]*[)\]])+\s*$`)
+	// A dash suffix that qualifies the title before the year.
+	reDashQualifier   = regexp.MustCompile(`(?i)^[\s_.]*-[\s_.]*(?:live|demo|acoustic|remix|edit|mono|stereo|instrumental)\b`)
+	reFormatTag       = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:flac|mp3|aac|alac|ogg|wav|cd|web|vinyl|\d{2,4}\s*k(?:bps)?|\d{2}\s*-?\s*bit)\s*[)\]]`)
+	reRemasterLead    = regexp.MustCompile(`(?i)\bremaster(?:ed)?\s*$`)
+	reRemaster        = regexp.MustCompile(`(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$`)
 	reDiscFolder      = regexp.MustCompile(`(?i)^(?:cd|disc)\s*0*(\d{1,2})$`)
 	reAlbumFolderYear = regexp.MustCompile(`^(.*?)\s*\((19\d{2}|20\d{2})\)\s*$`)
 )
@@ -159,19 +168,32 @@ func stripTrackPrefix(name string) (rest string, disc, track int) {
 }
 
 // splitYear returns the title fragment with any album-year token removed and the
-// parsed year (0 when none). The first plausible 1900–2099 token wins and cuts
+// parsed year (0 when none). A "Remaster 2011" year stays in the title: it is
+// not the release year. A bracketed year, or a trailing 1900–2099 token, cuts
 // the title at its start so the year does not leak into the title text. The
 // match runs over raw itself, never a case-folded copy: ToLower can change the
 // byte length of multi-byte case pairs (e.g. "İ"→"i", "Ⱥ"→"ⱥ"), so offsets from
 // a folded copy would mis-slice raw or panic — and the pattern is all digits
 // and punctuation, so folding buys nothing anyway.
 func splitYear(raw string) (title string, year int) {
+	if m := reBracketYear.FindStringSubmatchIndex(raw); m != nil && !reRemasterLead.MatchString(raw[:m[0]]) {
+		head, tail, y := raw[:m[0]], raw[m[4]:m[5]], atoi(raw[m[2]:m[3]])
+		if reBracketTail.MatchString(tail) {
+			return head + strings.TrimSpace(reFormatTag.ReplaceAllString(tail, "")), y
+		}
+		// Loose tags such as "FLAC" or "feat. X" end the title at the year. A
+		// dash usually starts the title proper, unless it only qualifies it.
+		dashed := strings.HasPrefix(strings.TrimLeft(tail, " _."), "-")
+		if strings.TrimSpace(head) != "" && (!dashed || reDashQualifier.MatchString(tail)) {
+			return head, y
+		}
+	}
 	loc := reYear.FindStringSubmatchIndex(raw)
 	if loc == nil {
 		return raw, 0
 	}
 	y := atoi(raw[loc[2]:loc[3]])
-	if y < 1900 || y > 2099 {
+	if y < 1900 || y > 2099 || reRemasterLead.MatchString(raw[:loc[0]]) {
 		return raw, 0
 	}
 	return raw[:loc[0]], y
@@ -185,6 +207,9 @@ func cleanTitle(raw string) string {
 	replaced := strings.NewReplacer(".", " ", "_", " ").Replace(raw)
 	collapsed := strings.Join(strings.Fields(replaced), " ")
 	if segs := splitDash(collapsed); len(segs) >= 2 {
+		if reRemaster.MatchString(segs[len(segs)-1]) {
+			return strings.Join(segs[len(segs)-2:], " - ")
+		}
 		return strings.TrimSpace(segs[len(segs)-1])
 	}
 	return strings.TrimSpace(collapsed)

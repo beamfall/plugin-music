@@ -1,6 +1,7 @@
 package music
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,28 +53,28 @@ func TestMapRemainingStandardTags(t *testing.T) {
 		"TBPM":                       "123",
 		"POPM":                       "196/255",
 		"COMM":                       "liner note",
-		"MUSICBRAINZ_RELEASEGROUPID": "release-group-1",
-		"MUSICBRAINZ_ARTISTID":       "artist-1",
-		"MUSICBRAINZ_ALBUMARTISTID":  "album-artist-1",
+		"MUSICBRAINZ_RELEASEGROUPID": testReleaseID,
+		"MUSICBRAINZ_ARTISTID":       testArtistID,
+		"MUSICBRAINZ_ALBUMARTISTID":  testOtherArtistID,
 	}, "/music/Artist/Album/01 - Song.mp3")
 	if h.Composer != "Alice Composer" || !h.Compilation || h.ArtistSort != "Artist, The" || h.AlbumSort != "Album, The" || h.AlbumArtistSort != "Various Artists" {
 		t.Fatalf("composer/compilation/sort tags = %+v", h)
 	}
-	if h.Lyrics != "Words from tags" || h.BPM != 123 || h.Rating != 196 || h.Comment != "liner note" {
+	if h.Lyrics != "Words from tags" || h.BPM != 123 || !h.RatingSet || h.Rating < 3.84 || h.Rating > 3.85 || h.Comment != "liner note" {
 		t.Fatalf("lyrics/bpm/rating/comment tags = %+v", h)
 	}
-	if h.ReleaseGroupMBID != "release-group-1" || h.ArtistMBID != "artist-1" || h.AlbumArtistMBID != "album-artist-1" {
+	if h.ReleaseGroupMBID != testReleaseID || h.ArtistMBID != testArtistID || h.AlbumArtistMBID != testOtherArtistID {
 		t.Fatalf("extended MBIDs = %+v", h)
 	}
 
 	mp4 := MapHydration(map[string]string{
 		"©wrt": "MP4 Composer", "cpil": "1", "soar": "Artist Sort", "soal": "Album Sort",
 		"soaa": "Album Artist Sort", "©lyr": "MP4 Lyrics", "tmpo": "99",
-		"rtng": "5", "©cmt": "MP4 Comment",
+		"rtng": "4", "©cmt": "MP4 Comment",
 	}, "/music/Artist/Album/01 - Song.m4a")
 	if mp4.Composer != "MP4 Composer" || !mp4.Compilation || mp4.ArtistSort != "Artist Sort" ||
 		mp4.AlbumSort != "Album Sort" || mp4.AlbumArtistSort != "Album Artist Sort" ||
-		mp4.Lyrics != "MP4 Lyrics" || mp4.BPM != 99 || mp4.Rating != 5 || mp4.Comment != "MP4 Comment" {
+		mp4.Lyrics != "MP4 Lyrics" || mp4.BPM != 99 || mp4.RatingSet || mp4.ContentAdvisory != "explicit" || mp4.Comment != "MP4 Comment" {
 		t.Fatalf("MP4 aliases = %+v", mp4)
 	}
 }
@@ -122,9 +123,9 @@ func TestMapCoreFields(t *testing.T) {
 		"ARTIST":               "Radiohead",
 		"ALBUMARTIST":          "Radiohead",
 		"GENRE":                "Alternative Rock",
-		"MUSICBRAINZ_TRACKID":  "rec-123",
-		"MUSICBRAINZ_ALBUMID":  "rel-456",
-		"MUSICBRAINZ_ARTISTID": "art-789",
+		"MUSICBRAINZ_TRACKID":  testRecordingID,
+		"MUSICBRAINZ_ALBUMID":  testReleaseID,
+		"MUSICBRAINZ_ARTISTID": testArtistID,
 	}, "/music/radiohead/ok-computer/02.flac")
 
 	if h.Title != "Paranoid Android" {
@@ -155,7 +156,7 @@ func TestMapCoreFields(t *testing.T) {
 	if len(h.Genres) != 1 || h.Genres[0] != "Alternative Rock" {
 		t.Errorf("Genres = %v", h.Genres)
 	}
-	if h.RecordingMBID != "rec-123" || h.ReleaseMBID != "rel-456" || h.ArtistMBID != "art-789" {
+	if h.RecordingMBID != testRecordingID || h.ReleaseMBID != testReleaseID || h.ArtistMBID != testArtistID {
 		t.Errorf("MBIDs = (%q,%q,%q)", h.RecordingMBID, h.ReleaseMBID, h.ArtistMBID)
 	}
 }
@@ -415,6 +416,69 @@ func TestMapClassicalAndBoxSetTags(t *testing.T) {
 	} {
 		if h := MapHydration(tc, ""); h.Empty() {
 			t.Errorf("MapHydration(%v) reported Empty() = true", tc)
+		}
+	}
+}
+
+const (
+	testArtistID      = "11111111-1111-4111-8111-111111111111"
+	testOtherArtistID = "22222222-2222-4222-8222-222222222222"
+	testRecordingID   = "33333333-3333-4333-8333-333333333333"
+	testReleaseID     = "44444444-4444-4444-8444-444444444444"
+)
+
+func TestArtistIDGapsAndAdvisory(t *testing.T) {
+	h := MapHydration(map[string]string{
+		"artist":               "Alice;Bob;Jo;Chris",
+		"musicbrainz_artistid": ";" + testArtistID + ";invalid;" + testOtherArtistID,
+		"musicbrainz_trackid":  "3/12", "rtng": "2",
+	}, "")
+	if len(h.Credits) != 4 || h.Credits[0].MBID != "" || h.Credits[1].MBID != testArtistID || h.Credits[2].MBID != "" ||
+		len(h.ArtistMBIDs) != 2 || h.ArtistMBIDs[1] != testOtherArtistID || h.RecordingMBID != "" || h.RatingSet || h.ContentAdvisory != "clean" {
+		t.Fatalf("unexpected tag mapping: %+v", h)
+	}
+}
+
+func TestMapHydrationPositionalMBIDAndScalarListenBrainz(t *testing.T) {
+	const u1 = "11111111-1111-4111-8111-111111111111"
+	const u2 = "22222222-2222-4222-8222-222222222222"
+	h := MapHydration(map[string]string{
+		"artist":               "Alice;Alice;Bob",
+		"musicbrainz_artistid": u1 + ";;" + u2,
+	}, "/music/Artist/Album/01 - Song.flac")
+	if len(h.Credits) != 2 || h.Credits[0].Artist != "Alice" || h.Credits[0].MBID != u1 || h.Credits[1].Artist != "Bob" || h.Credits[1].MBID != u2 {
+		t.Fatalf("Credits = %+v, want positional Bob->%s", h.Credits, u2)
+	}
+	if h.ArtistMBID != u1 {
+		t.Errorf("ArtistMBID = %q, want scalar %q", h.ArtistMBID, u1)
+	}
+}
+
+func TestRatingOneIsOneStar(t *testing.T) {
+	for raw, want := range map[string]float64{"1": 1, "0.6": 3, "2": 2} {
+		if got := MapHydration(map[string]string{"rating": raw}, "/x.flac").Rating; got != want {
+			t.Errorf("rating %q = %v, want %v", raw, got, want)
+		}
+	}
+}
+
+// The keys are the ones ffprobe reports for an M4A carrying an rtng atom.
+func TestMP4AdvisoryIsNotAStarRating(t *testing.T) {
+	for raw, want := range map[string]string{"0": "none", "1": "explicit", "2": "clean", "4": "explicit"} {
+		h := MapHydration(map[string]string{"major_brand": "M4A ", "rating": raw}, "/x.m4a")
+		if h.RatingSet || h.ContentAdvisory != want {
+			t.Errorf("rating %q = %v (set %v), advisory %q, want %q", raw, h.Rating, h.RatingSet, h.ContentAdvisory, want)
+		}
+	}
+	if h := MapHydration(map[string]string{"major_brand": "M4A ", "rating": "80"}, "/x.m4a"); h.Rating != 4 {
+		t.Errorf("freeform MP4 rating = %v, want 4", h.Rating)
+	}
+}
+
+func TestRatingWithItsOwnScale(t *testing.T) {
+	for raw, want := range map[string]float64{"196/255": 196.0 / 255 * 5, "3/5": 3, "8/10": 4} {
+		if got := MapHydration(map[string]string{"rating": raw}, "/x.flac").Rating; math.Abs(got-want) > 1e-9 {
+			t.Errorf("rating %q = %v, want %v", raw, got, want)
 		}
 	}
 }

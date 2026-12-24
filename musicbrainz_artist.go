@@ -16,6 +16,10 @@ const ReleaseArtistRelation = "release-artist"
 // ordinals the track row carried.
 const musicBrainzTrackPath = "media[position={sequence}].tracks[position={index}]"
 
+// Artist assignment looks up one release object, unlike recording lookup's
+// releases array. Its ID remains usable for grouping even without artwork.
+const releaseWithFront = "$[cover-art-archive.front=true].id"
+
 // musicBrainzArtistScraper declares the manual-only artist › release › track
 // scraper. Its LookupTemplate names {parent}, the release row the operator
 // chose, so the host never auto-identifies with it; it sits after
@@ -46,13 +50,14 @@ func musicBrainzArtistScraper() sdk.ScraperSpec {
 				// format, release type and the release's own
 				// disambiguation tell alike pressings apart.
 				Level:        "release",
-				ListTemplate: "/release?artist={id}&inc=release-groups+media&limit=100&fmt=json",
+				ListTemplate: "/release?artist={id}&status=official&inc=release-groups+media&limit=100&offset={offset}&fmt=json",
+				PageSize:     100,
 				ItemsPath:    "releases",
 				Key:          "id",
 				Label:        "title",
 				Year:         "date",
 				Detail:       []string{"country", "media.0.format", "release-group.primary-type", "disambiguation"},
-				MaxItems:     100,
+				MaxItems:     500,
 			},
 			{
 				// The chosen release's tracks, flattened disc by disc:
@@ -66,6 +71,7 @@ func musicBrainzArtistScraper() sdk.ScraperSpec {
 				Key:           "recording.id",
 				Label:         "title",
 				Index:         "position",
+				MaxItems:      500,
 			},
 		},
 		// The chosen release, with track and release artist credits and
@@ -125,14 +131,14 @@ func musicBrainzArtistScraper() sdk.ScraperSpec {
 					"musicbrainz-release-id":       "id",
 					"musicbrainz-release-group-id": "release-group.id",
 				},
-				ArtworkPath:        "id",
+				ArtworkPath:        releaseWithFront,
 				ArtworkURLTemplate: "https://coverartarchive.org/release/{value}/front",
 				KindRelations:      map[string]string{"album-artist": ReleaseArtistRelation},
 			},
 		},
 		ArtworkMap: map[string]string{
-			"poster": "id",
-			"thumb":  "id",
+			"poster": releaseWithFront,
+			"thumb":  releaseWithFront,
 		},
 		ArtworkURLTemplates: map[string]string{
 			"poster": "https://coverartarchive.org/release/{value}/front",

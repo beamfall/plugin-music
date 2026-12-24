@@ -136,7 +136,7 @@ func (r *localM3URoot) openRegular(relativePath string, maxBytes int64) (*os.Fil
 		_ = unix.Close(fd)
 		return nil, newLocalM3UError("stat", fullPath, ErrLocalM3UNotRegular, nil)
 	}
-	if stat.Size < 0 || stat.Size > maxBytes {
+	if maxBytes > 0 && (stat.Size < 0 || stat.Size > maxBytes) {
 		_ = unix.Close(fd)
 		return nil, newLocalM3UError("stat", fullPath, ErrLocalM3UTooLarge, nil)
 	}

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -215,6 +217,15 @@ func (s localM3USource) Stream(
 	name := strings.TrimSuffix(filepath.Base(playlistPath), filepath.Ext(playlistPath))
 	position := 0
 	page := make([]sdk.ForeignItem, 0, musicImportPageItems)
+	var firstErr error
+	skipped := 0
+	skip := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+		skipped++
+		position++
+	}
 	reader := &localM3UContextReader{ctx: ctx, reader: f}
 	limited := &io.LimitedReader{R: reader, N: maxLocalM3UPlaylistBytes + 1}
 	scanner := bufio.NewScanner(limited)
@@ -236,19 +247,33 @@ func (s localM3USource) Stream(
 		}
 		relativePath, itemPath, err := localM3UMediaPath(root.path(), path)
 		if err != nil {
-			return err
+			skip(err)
+			continue
 		}
-		media, err := root.openRegularContext(ctx, relativePath, maxLocalM3UMediaBytes)
+		media, err := root.openRegularContext(ctx, relativePath, 0)
+		// Some exporters write spaces as %20. A file literally named that
+		// way wins, so decode only when the written name does not exist.
+		if errors.Is(err, os.ErrNotExist) && strings.Contains(path, "%20") && !strings.HasPrefix(strings.ToLower(path), "file:") {
+			if relativePath, itemPath, err = localM3UMediaPath(root.path(), strings.ReplaceAll(path, "%20", " ")); err == nil {
+				media, err = root.openRegularContext(ctx, relativePath, 0)
+			}
+		}
 		if err != nil {
-			return err
+			skip(err)
+			continue
 		}
 		id, idErr := musicBrainzRecordingID(ctx, media)
 		closeErr := media.Close()
 		if idErr != nil {
-			return idErr
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+			skip(idErr)
+			continue
 		}
 		if closeErr != nil {
-			return newLocalM3UError("close", itemPath, ErrLocalM3UInvalidPath, closeErr)
+			skip(newLocalM3UError("close", itemPath, ErrLocalM3UInvalidPath, closeErr))
+			continue
 		}
 		item := sdk.ForeignItem{
 			Path: itemPath,
@@ -296,7 +321,15 @@ func (s localM3USource) Stream(
 		if err := emit(ctx, page, strconv.Itoa(position)); err != nil {
 			return err
 		}
-		return ctx.Err()
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+	}
+	if skipped > 0 {
+		if skipped == position && resume == 0 {
+			return firstErr
+		}
+		slog.WarnContext(ctx, "local M3U: skipped inaccessible entries", "count", skipped)
 	}
 	return nil
 }
@@ -326,6 +359,20 @@ func openLocalM3UPlaylist(ctx context.Context, path string) (*localM3URoot, *os.
 }
 
 func localM3UMediaPath(rootPath, entry string) (string, string, error) {
+	if strings.HasPrefix(strings.ToLower(entry), "file:") {
+		u, err := url.Parse(entry)
+		if err != nil || u.User != nil || (u.Host != "" && !strings.EqualFold(u.Host, "localhost")) || u.Path == "" || u.RawQuery != "" || u.Fragment != "" {
+			return "", "", newLocalM3UError("resolve", "", ErrLocalM3UInvalidPath, nil)
+		}
+		entry = u.Path
+		// file:///C:/... parses with a slash ahead of the drive letter.
+		if drive := strings.TrimPrefix(entry, "/"); filepath.VolumeName(drive) != "" {
+			entry = drive
+		}
+	} else if strings.Contains(entry, "://") {
+		return "", "", newLocalM3UError("resolve", "", ErrLocalM3UInvalidPath, nil)
+	}
+	entry = strings.ReplaceAll(entry, `\`, "/")
 	nativePath := filepath.FromSlash(entry)
 	if localM3UHasTraversal(nativePath) {
 		return "", "", newLocalM3UError("resolve", entry, ErrLocalM3UOutsideRoot, nil)
@@ -408,6 +455,9 @@ func musicBrainzRecordingID(ctx context.Context, source io.Reader) (string, erro
 		}
 		return "", nil
 	}
+	if string(header[:4]) == "fLaC" || string(header[4:8]) == "ftyp" {
+		return containerRecordingID(ctx, source, header, reader)
+	}
 	if string(header[:3]) != "ID3" {
 		return "", nil
 	}
@@ -434,6 +484,26 @@ func musicBrainzRecordingID(ctx context.Context, source io.Reader) (string, erro
 	if len(tag) != size {
 		return "", nil
 	}
+	// v2.3 excludes the size word from the extended header length;
+	// v2.4 includes it and uses synchsafe encoding.
+	if header[5]&0x40 != 0 {
+		if len(tag) < 4 {
+			return "", nil
+		}
+		if version == 3 {
+			n := binary.BigEndian.Uint32(tag[:4])
+			if uint64(n) > uint64(len(tag)-4) {
+				return "", nil
+			}
+			tag = tag[4+int(n):]
+		} else {
+			n, valid := synchsafe(tag[:4])
+			if !valid || n < 6 || n > len(tag) {
+				return "", nil
+			}
+			tag = tag[n:]
+		}
+	}
 	for len(tag) >= 10 && tag[0] != 0 {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -449,14 +519,39 @@ func musicBrainzRecordingID(ctx context.Context, source io.Reader) (string, erro
 		if frameSize <= 0 || frameSize > len(tag)-10 {
 			return "", nil
 		}
-		if string(tag[:4]) == "TXXX" {
-			description, value := splitUserText(tag[10 : 10+frameSize])
+		// Skip compressed, encrypted or grouped frames. A v2.4 data length
+		// indicator precedes the text or UFID payload.
+		flags := tag[9]
+		if (version == 3 && flags&0xe0 != 0) || (version == 4 && flags&0x4c != 0) {
+			tag = tag[10+frameSize:]
+			continue
+		}
+		frame := tag[10 : 10+frameSize]
+		if version == 4 && flags&1 != 0 {
+			if len(frame) < 4 {
+				return "", nil
+			}
+			frame = frame[4:]
+		}
+		switch string(tag[:4]) {
+		case "TXXX":
+			description, value := splitUserText(frame)
 			key := strings.ToLower(strings.ReplaceAll(description, "_", " "))
 			// "MusicBrainz Release Track Id" names the release's track, not the
 			// recording, so it is not a recording id.
-			if strings.Contains(key, "musicbrainz") && !strings.Contains(key, "release") &&
-				(strings.Contains(key, "recording") || strings.Contains(key, "track")) {
-				return strings.TrimSpace(value), nil
+			if recordingTag(key) {
+				if val := strings.TrimSpace(value); mbidPattern.MatchString(val) {
+					return strings.ToLower(val), nil
+				}
+			}
+		case "UFID":
+			if sep := strings.IndexByte(string(frame), 0); sep >= 0 {
+				owner := strings.TrimSpace(string(frame[:sep]))
+				if strings.EqualFold(owner, "http://musicbrainz.org") {
+					if val := strings.TrimSpace(string(frame[sep+1:])); mbidPattern.MatchString(val) {
+						return strings.ToLower(val), nil
+					}
+				}
 			}
 		}
 		tag = tag[10+frameSize:]

@@ -260,3 +260,16 @@ func TestMusicBrainzScraperSpec(t *testing.T) {
 		t.Fatal("musicbrainz scraper not found in bundle")
 	}
 }
+
+func TestGenericNoYearTitlesDoNotAutoApply(t *testing.T) {
+	scorer := music.NewScorer()
+	for _, title := range []string{"Intro", "Untitled", "Track 1", "Interlude"} {
+		score := scorer.Score(
+			sdk.Candidate{Title: title},
+			sdk.ParsedMedia{Title: title, Class: "audio"},
+		)
+		if score >= music.AutoApplyThreshold {
+			t.Errorf("generic no-year title %q scored %.4f, want < %.2f", title, score, music.AutoApplyThreshold)
+		}
+	}
+}

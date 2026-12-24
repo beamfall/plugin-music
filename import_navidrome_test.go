@@ -5,13 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unsafe"
 
 	sdk "github.com/beamfall/plugin-sdk"
 )
@@ -33,14 +34,14 @@ const navidromeFixture = `{
       "album": "Music Has the Right to Children",
       "play_count": 3,
       "last_played": "2024-06-06T21:30:00Z",
-      "mbid": "mbid-roygbiv"
+      "mbid": "33333333-3333-4333-8333-333333333333"
     }
   ]
 }`
 
 // TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection proves a
 // Navidrome playlist imports as an sdk.SmartCollection static snapshot
-// (name + member count) — the seam's only collections mechanism — carrying no Path/Scrobble.
+// with ordered member identities and no top-level play.
 func TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection(t *testing.T) {
 	got, err := ParseNavidromeJSON(strings.NewReader(navidromeFixture))
 	if err != nil {
@@ -59,6 +60,11 @@ func TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection(t *testing.T) {
 		if item.SmartCollection.MemberCount != 2 {
 			t.Errorf("SmartCollection.MemberCount = %d, want 2", item.SmartCollection.MemberCount)
 		}
+		c := item.SmartCollection
+		if !c.CurrentMembersPresent || c.Identity == "" || len(c.CurrentMembers) != 2 ||
+			c.CurrentMembers[0].Scrobble.Track != "Roygbiv" || c.CurrentMembers[1].Scrobble.Track != "Xtal" {
+			t.Fatalf("ordered snapshot lost: %+v", c)
+		}
 		if item.Scrobble.Present {
 			t.Error("playlist item carries a Present scrobble, want none")
 		}
@@ -68,11 +74,7 @@ func TestParseNavidromeJSONPlaylistBecomesStaticSmartCollection(t *testing.T) {
 	}
 }
 
-// TestParseNavidromeJSONPlayCountExpandsToOneItemPerPlay proves a play row
-// with play_count N contributes N scrobble-shaped foreign items — additive
-// through the existing scrobble match/tally chain — each carrying the
-// recorded last-played instant and the recording MBID external ID.
-func TestParseNavidromeJSONPlayCountExpandsToOneItemPerPlay(t *testing.T) {
+func TestParseNavidromeJSONOneCountedRecordPerRow(t *testing.T) {
 	got, err := ParseNavidromeJSON(strings.NewReader(navidromeFixture))
 	if err != nil {
 		t.Fatalf("ParseNavidromeJSON returned error: %v", err)
@@ -85,18 +87,21 @@ func TestParseNavidromeJSONPlayCountExpandsToOneItemPerPlay(t *testing.T) {
 			continue
 		}
 		scrobbles++
+		if item.Scrobble.PlayCount != 3 {
+			t.Fatalf("play count = %d, want 3", item.Scrobble.PlayCount)
+		}
 		if item.Scrobble.Artist != "Boards of Canada" || item.Scrobble.Track != "Roygbiv" || item.Scrobble.Album != "Music Has the Right to Children" {
 			t.Errorf("scrobble = %+v", item.Scrobble)
 		}
 		if !item.Scrobble.PlayedAt.Equal(want) {
 			t.Errorf("PlayedAt = %v, want %v", item.Scrobble.PlayedAt, want)
 		}
-		if len(item.ExternalIDs) != 1 || item.ExternalIDs[0].Scheme != "musicbrainz-recording" || item.ExternalIDs[0].Value != "mbid-roygbiv" {
+		if len(item.ExternalIDs) != 1 || item.ExternalIDs[0].Scheme != "musicbrainz-recording" || item.ExternalIDs[0].Value != testRecordingID {
 			t.Errorf("external IDs = %#v", item.ExternalIDs)
 		}
 	}
-	if scrobbles != 3 {
-		t.Fatalf("scrobbles = %d, want 3 (play_count)", scrobbles)
+	if scrobbles != 1 {
+		t.Fatalf("scrobbles = %d, want one aggregate", scrobbles)
 	}
 }
 
@@ -137,7 +142,7 @@ func TestParseNavidromeJSONZeroOrMissingPlayCountSkipped(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("got %d items, want 1", len(got))
 	}
-	if !got[0].Scrobble.PlayedAt.IsZero() {
+	if got[0].Scrobble.PlayCount != 1 || !got[0].Scrobble.PlayedAt.IsZero() {
 		t.Errorf("PlayedAt = %v, want zero (no last_played recorded)", got[0].Scrobble.PlayedAt)
 	}
 }
@@ -206,7 +211,7 @@ func TestParseNavidromeJSONRejectsInvalidCounts(t *testing.T) {
 		{name: "null", count: "null", want: ErrNavidromeInvalidCount},
 		{name: "string", count: `"1"`, want: ErrNavidromeInvalidCount},
 		{name: "boolean", count: "true", want: ErrNavidromeInvalidCount},
-		{name: "single row over limit", count: "100001", want: ErrNavidromeExpansionLimit},
+		{name: "int overflow", count: "9223372036854775808", want: ErrNavidromeInvalidCount},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -222,32 +227,46 @@ func TestParseNavidromeJSONRejectsInvalidCounts(t *testing.T) {
 	}
 }
 
-func TestParseNavidromeJSONRejectsAggregateOverLimit(t *testing.T) {
+func TestNavidromeCountedStreamAndResume(t *testing.T) {
 	input := `{"plays":[
-		{"artist":"A","track":"B","play_count":50000},
+		{"artist":"A","track":"B","play_count":100001},
+		{"artist":"A","track":"zero","play_count":0},
+		{"artist":"A","track":"missing"},
 		{"artist":"C","track":"D","play_count":50001}
 	]}`
-	got, err := ParseNavidromeJSON(strings.NewReader(input))
-	if !errors.Is(err, ErrNavidromeExpansionLimit) {
-		t.Fatalf("err = %v, want ErrNavidromeExpansionLimit", err)
+	src := navidromeSource{jsonPath: writeImportFixture(t, t.TempDir(), "counted.json", input), categories: []string{sdk.CategoryWatchState}}
+	want, err := src.Items(t.Context())
+	if err != nil || len(want) != 2 || want[0].Scrobble.PlayCount != 100001 || want[1].Scrobble.PlayCount != 50001 {
+		t.Fatalf("counted Items = %+v, %v", want, err)
 	}
-	if got != nil {
-		t.Fatalf("got = %#v, want nil", got)
+	for _, start := range []int{0, 1, 2} {
+		var got []sdk.ForeignItem
+		err := src.Stream(t.Context(), strconv.Itoa(start), func(_ context.Context, page []sdk.ForeignItem, checkpoint string) error {
+			if checkpoint != "2" {
+				t.Errorf("checkpoint = %q, want 2", checkpoint)
+			}
+			got = append(got, page...)
+			return nil
+		})
+		if err != nil || len(got) != len(want)-start || (len(got) > 0 && !reflect.DeepEqual(got, want[start:])) {
+			t.Fatalf("resume %d: %+v %v", start, got, err)
+		}
 	}
 }
 
-func TestParseNavidromeJSONExactExpansionLimit(t *testing.T) {
-	input := `{"plays":[{"artist":"A","track":"B","play_count":100000}]}`
+func TestParseNavidromeJSONMaxIntCount(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	input := fmt.Sprintf(`{"plays":[{"artist":"A","track":"B","play_count":%d}]}`, maxInt)
 	got, err := ParseNavidromeJSON(strings.NewReader(input))
 	if err != nil {
 		t.Fatalf("ParseNavidromeJSON returned error: %v", err)
 	}
-	if len(got) != maxNavidromeExpandedItems {
-		t.Fatalf("len(got) = %d, want %d", len(got), maxNavidromeExpandedItems)
+	if len(got) != 1 || got[0].Scrobble.PlayCount != maxInt {
+		t.Fatalf("max int count: %+v", got)
 	}
 }
 
-func TestParseNavidromeJSONExactExpansionUsesOneBoundedOutputAllocation(t *testing.T) {
+func TestParseNavidromeJSONLargeCountDoesNotExpand(t *testing.T) {
 	input := `{"plays":[{"artist":"A","track":"B","play_count":100000}]}`
 	runtime.GC()
 	var before runtime.MemStats
@@ -260,10 +279,8 @@ func TestParseNavidromeJSONExactExpansionUsesOneBoundedOutputAllocation(t *testi
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
 
-	outputBytes := uint64(unsafe.Sizeof(sdk.ForeignItem{})) * maxNavidromeExpandedItems
-	ceiling := outputBytes + outputBytes/4 + 2<<20
-	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > ceiling {
-		t.Fatalf("allocated %d bytes, ceiling %d (exact output %d); possible intermediate output slice", allocated, ceiling, outputBytes)
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 2<<20 {
+		t.Fatalf("allocated %d bytes for one counted row", allocated)
 	}
 }
 
@@ -286,14 +303,14 @@ func TestNavidromeSourceCategorySelection(t *testing.T) {
 			name:      "watch state only",
 			selected:  []string{sdk.CategoryWatchState},
 			wantCats:  []string{sdk.CategoryWatchState},
-			scrobbles: 3,
+			scrobbles: 1,
 		},
 		{
 			name:        "both canonicalized",
 			selected:    []string{sdk.CategoryWatchState, sdk.CategoryCollections},
 			wantCats:    []string{sdk.CategoryCollections, sdk.CategoryWatchState},
 			collections: 1,
-			scrobbles:   3,
+			scrobbles:   1,
 		},
 		{name: "empty", selected: []string{}, wantCats: []string{}},
 		{name: "nil", selected: nil, wantCats: []string{}},
@@ -303,7 +320,7 @@ func TestNavidromeSourceCategorySelection(t *testing.T) {
 			selected:    []string{sdk.CategoryWatchState, sdk.CategoryCollections, sdk.CategoryWatchState},
 			wantCats:    []string{sdk.CategoryCollections, sdk.CategoryWatchState},
 			collections: 1,
-			scrobbles:   3,
+			scrobbles:   1,
 		},
 	}
 	for _, tt := range tests {
@@ -339,18 +356,32 @@ func TestNavidromeSourceCategoriesDefensiveCopy(t *testing.T) {
 	}
 }
 
-func TestNavidromeEmptySelectionStillValidatesEntireExport(t *testing.T) {
+func TestNavidromeSnapshotIdentitiesAndLimits(t *testing.T) {
+	payload := `{"playlists":[{"id":"stable","name":"Mix","tracks":[{"path":"/music/one.flac"},{"mbid":"` + testRecordingID + `"},{"artist":"A","title":"Third"}]}]}`
+	items, err := ParseNavidromeJSON(strings.NewReader(payload))
+	if err != nil || len(items) != 1 {
+		t.Fatalf("snapshot: %+v %v", items, err)
+	}
+	c := items[0].SmartCollection
+	if c.Identity != "id:stable" || !c.CurrentMembersPresent || c.MemberCount != 3 || len(c.CurrentMembers) != 3 ||
+		c.CurrentMembers[0].Path != "/music/one.flac" || len(c.CurrentMembers[1].ExternalIDs) != 1 || c.CurrentMembers[1].ExternalIDs[0].Value != testRecordingID || c.CurrentMembers[2].Scrobble.Track != "Third" {
+		t.Fatalf("members: %+v", c)
+	}
+	over := `{"playlists":[{"name":"Mix","tracks":[` + strings.Repeat(`{},`, maxNavidromeItems-2) + `{}]}],"plays":[{"track":"T","play_count":1}]}`
+	if _, err := ParseNavidromeJSON(strings.NewReader(over)); !errors.Is(err, ErrNavidromeExpansionLimit) {
+		t.Fatalf("combined member + play limit: %v", err)
+	}
+}
+
+func TestNavidromeEmptySelectionIgnoresUnselectedCounts(t *testing.T) {
 	path := t.TempDir() + "/navidrome.json"
 	input := `{"plays":[{"artist":"A","track":"B","play_count":100001}]}`
 	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
 	items, err := NewNavidromeSourceForCategories(path, nil).Items(t.Context()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
-	if !errors.Is(err, ErrNavidromeExpansionLimit) {
-		t.Fatalf("err = %v, want ErrNavidromeExpansionLimit", err)
-	}
-	if items != nil {
-		t.Fatalf("items = %#v, want nil", items)
+	if err != nil || len(items) != 0 {
+		t.Fatalf("items = %#v, error = %v, want empty selection", items, err)
 	}
 }
 
@@ -394,7 +425,7 @@ func TestParseNavidromeJSONHonorsCancellationAfterDecode(t *testing.T) {
 
 func TestParseNavidromeJSONHonorsCancellationDuringEmission(t *testing.T) {
 	ctx := newCancelOnCheckContext(4)
-	input := `{"plays":[{"artist":"A","track":"B","play_count":100000}]}`
+	input := `{"plays":[{"artist":"A","track":"B","play_count":100000},{"artist":"B","track":"C","play_count":1}]}`
 	got, err := parseNavidromeJSON(ctx, strings.NewReader(input), []string{sdk.CategoryWatchState})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
@@ -450,8 +481,9 @@ func TestParseNavidromeJSONCountProperty(t *testing.T) {
 		input := fmt.Sprintf(`{"plays":[{"artist":"A","track":"B","play_count":%s}]}`, encoded)
 		items, err := ParseNavidromeJSON(strings.NewReader(input))
 		if err == nil {
-			if len(items) > maxNavidromeExpandedItems {
-				t.Fatalf("successful parse emitted %d items", len(items))
+			n, parseErr := strconv.Atoi(encoded)
+			if parseErr != nil || n < 0 || (n == 0 && len(items) != 0) || (n > 0 && (len(items) != 1 || items[0].Scrobble.PlayCount != n)) {
+				t.Fatalf("count %q emitted %+v", encoded, items)
 			}
 			continue
 		}
@@ -504,4 +536,36 @@ func (c *cancelOnCheckContext) Err() error {
 	}
 	c.once.Do(func() { close(c.done) })
 	return context.Canceled
+}
+
+func TestNavidromeValidatesOnlySelectedCategories(t *testing.T) {
+	dir := t.TempDir()
+	jsonPath := filepath.Join(dir, "navidrome.json")
+	// An invalid play_count must not affect a collections-only import.
+	payload := `{"playlists":[{"name":"Mix","tracks":[{"artist":"A","title":"T","album":"Al"}]}],"plays":[{"artist":"A","track":"T","play_count":-1}]}`
+	if err := os.WriteFile(jsonPath, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	src := NewNavidromeSourceForCategories(jsonPath, []string{sdk.CategoryCollections}).(navidromeSource)
+	var got []sdk.ForeignItem
+	if err := src.Stream(context.Background(), "", func(_ context.Context, page []sdk.ForeignItem, _ string) error {
+		got = append(got, page...)
+		return nil
+	}); err != nil {
+		t.Fatalf("Stream(Collections only) err = %v", err)
+	}
+	if len(got) != 1 || got[0].SmartCollection.Name != "Mix" || len(got[0].SmartCollection.CurrentMembers) != 1 || got[0].SmartCollection.CurrentMembers[0].Scrobble.Track != "T" {
+		t.Fatalf("got = %+v, want 1 playlist Mix", got)
+	}
+	items, err := src.Items(t.Context())
+	if err != nil || !reflect.DeepEqual(items, got) {
+		t.Fatalf("Items differs from Stream: %+v, %v", items, err)
+	}
+}
+
+func TestParseNavidromeJSONNullTracksIsEmpty(t *testing.T) {
+	got, err := ParseNavidromeJSON(strings.NewReader(`{"playlists":[{"name":"Empty","tracks":null}]}`))
+	if err != nil || len(got) != 1 || len(got[0].SmartCollection.CurrentMembers) != 0 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
 }

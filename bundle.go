@@ -65,6 +65,7 @@ func Bundle() sdk.Bundle {
 			"media.lyrics",
 			"media.bpm",
 			"media.rating",
+			"media.content-advisory",
 			"media.comment",
 			"media.track-number",
 			"media.disc-number",
@@ -165,6 +166,8 @@ func Bundle() sdk.Bundle {
 				Label: sdk.LocaleString{"en": "BPM", "fr": "BPM"}},
 			{Name: "rating", Type: "number", Sortable: true,
 				Label: sdk.LocaleString{"en": "Rating", "fr": "Note"}},
+			{Name: "content-advisory", Type: "text", Filterable: true,
+				Label: sdk.LocaleString{"en": "Content Advisory", "fr": "Avertissement de contenu"}},
 			{Name: "comment", Type: "text",
 				Label: sdk.LocaleString{"en": "Comment", "fr": "Commentaire"}},
 			{Name: "track-number", Type: "number", Sortable: true,
@@ -466,7 +469,7 @@ func Bundle() sdk.Bundle {
 				// tagged recording MBID, artist and album. Each hint is
 				// optional and empty when untagged, which keeps the
 				// title-only search.
-				SearchTemplate:  "/recording?query=({query}){hint.recording_clause}{hint.artist_clause}{hint.album_clause}&fmt=json",
+				SearchTemplate:  "/recording?query=({query.lucene}){hint.recording_clause}{hint.artist_clause}{hint.album_clause}&fmt=json",
 				CandidatesPath:  "recordings",
 				CandidateIDPath: "id",
 				// Recording lookup by MBID, with artist credits, releases
@@ -526,7 +529,9 @@ func Bundle() sdk.Bundle {
 				// MusicBrainz serves no images itself. A recording carries
 				// its releases (inc=releases on lookup; inline on search
 				// results), so the first release's MBID renders into Cover
-				// Art Archive front-cover URLs for the Track.
+				// Art Archive front-cover URLs for the Track. Recording responses
+				// carry no cover-art-archive object on their releases, so front
+				// art cannot be confirmed here.
 				ArtworkMap: map[string]string{
 					"poster": "releases.0.id",
 					"thumb":  "releases.0.id",
@@ -538,22 +543,21 @@ func Bundle() sdk.Bundle {
 			},
 			musicBrainzArtistScraper(),
 			{
-				ID:          "cover-art-archive",
-				DisplayName: sdk.L("Cover Art Archive"),
-				Kind:        "http-json",
-				Endpoint:    "https://coverartarchive.org",
+				ID:                   "cover-art-archive",
+				DisplayName:          sdk.L("Cover Art Archive"),
+				Kind:                 "http-json",
+				Endpoint:             "https://coverartarchive.org",
+				MinRequestIntervalMS: 1100,
 				// Keyed on release MBIDs (not the recording MBIDs the
 				// musicbrainz scraper identifies); no auth, same
 				// please-send-a-User-Agent etiquette.
 				AuthRef:        "",
 				LookupTemplate: "/release/{id}",
 				ArtworkMap: map[string]string{
-					// Front cover of the release — the first entry of the
-					// `images` array carries `"front": true` plus the
-					// full-resolution `image` URL.
-					"poster": "images.0.image",
+					// Front cover of the release — gated on front == true.
+					"poster": "images[front=true].image",
 					// 500px thumbnail for shelf/grid cards.
-					"thumb": "images.0.thumbnails.500",
+					"thumb": "images[front=true].thumbnails.500||images[front=true].thumbnails.small||images[front=true].image",
 				},
 			},
 			fanartTVArtistScraper(),

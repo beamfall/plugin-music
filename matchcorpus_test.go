@@ -47,7 +47,7 @@ func TestMatchCorpus(t *testing.T) {
 			compilation.Cases[0].Path: compilationHydrationIsGrouped,
 			compilation.Cases[1].Path: compilationHydrationIsGrouped,
 			mbidGrouping.Cases[0].Path: func(h music.Hydration) bool {
-				return h.ReleaseMBID == "release-1" && h.ArtistMBID == "artist-1"
+				return h.ReleaseMBID == corpusRelease && h.ArtistMBID == corpusArtist
 			},
 		},
 	}
@@ -103,24 +103,24 @@ func TestHydrationRuleCorpus(t *testing.T) {
 		id3 := music.MapHydration(map[string]string{
 			"TCOM": "Composer", "TCMP": "1", "TSOP": "Artist Sort", "TSOA": "Album Sort",
 			"TSO2": "Album Artist Sort", "USLT": "Lyrics", "TBPM": "125", "POPM": "196/255",
-			"COMM": "Comment", "MUSICBRAINZ_RELEASEGROUPID": "release-group-1",
+			"COMM": "Comment", "MUSICBRAINZ_RELEASEGROUPID": corpusGroup,
 		}, "/music/Artist/Album/01 - Track.mp3")
 		if id3.Composer != "Composer" || !id3.Compilation || id3.ArtistSort != "Artist Sort" ||
 			id3.AlbumSort != "Album Sort" || id3.AlbumArtistSort != "Album Artist Sort" ||
 			id3.Lyrics != "Lyrics" || !id3.BPMSet || id3.BPM != 125 || !id3.RatingSet ||
-			id3.Rating != 196 || id3.Comment != "Comment" || id3.ReleaseGroupMBID != "release-group-1" {
+			id3.Rating < 3.84 || id3.Rating > 3.85 || id3.Comment != "Comment" || id3.ReleaseGroupMBID != corpusGroup {
 			t.Fatalf("ID3 hydration = %+v", id3)
 		}
 
 		vorbis := music.MapHydration(map[string]string{
 			"COMPOSER": "Composer", "COMPILATION": "1", "ARTISTSORT": "Artist Sort",
 			"ALBUMSORT": "Album Sort", "ALBUMARTISTSORT": "Album Artist Sort", "LYRICS": "Lyrics",
-			"BPM": "126", "RATING": "4", "COMMENT": "Comment", "MUSICBRAINZ_RELEASEGROUPID": "release-group-2",
+			"BPM": "126", "RATING": "4", "COMMENT": "Comment", "MUSICBRAINZ_RELEASEGROUPID": corpusGroup,
 		}, "/music/Artist/Album/01 - Track.flac")
 		if vorbis.Composer != "Composer" || !vorbis.Compilation || vorbis.ArtistSort != "Artist Sort" ||
 			vorbis.AlbumSort != "Album Sort" || vorbis.AlbumArtistSort != "Album Artist Sort" ||
 			vorbis.Lyrics != "Lyrics" || !vorbis.BPMSet || vorbis.BPM != 126 || !vorbis.RatingSet ||
-			vorbis.Rating != 4 || vorbis.Comment != "Comment" || vorbis.ReleaseGroupMBID != "release-group-2" {
+			vorbis.Rating != 4 || vorbis.Comment != "Comment" || vorbis.ReleaseGroupMBID != corpusGroup {
 			t.Fatalf("Vorbis hydration = %+v", vorbis)
 		}
 
@@ -130,8 +130,8 @@ func TestHydrationRuleCorpus(t *testing.T) {
 		}, "/music/Artist/Album/01 - Track.m4a")
 		if mp4.Composer != "Composer" || !mp4.Compilation || mp4.ArtistSort != "Artist Sort" ||
 			mp4.AlbumSort != "Album Sort" || mp4.AlbumArtistSort != "Album Artist Sort" ||
-			mp4.Lyrics != "Lyrics" || !mp4.BPMSet || mp4.BPM != 127 || !mp4.RatingSet ||
-			mp4.Rating != 5 || mp4.Comment != "Comment" {
+			mp4.Lyrics != "Lyrics" || !mp4.BPMSet || mp4.BPM != 127 || mp4.RatingSet ||
+			mp4.Rating != 0 || mp4.Comment != "Comment" {
 			t.Fatalf("MP4 hydration = %+v", mp4)
 		}
 	})
@@ -163,7 +163,7 @@ func TestHydrationRuleCorpus(t *testing.T) {
 			h := music.MapHydration(map[string]string{
 				"ALBUM": "Shared Compilation", "ARTIST": fixture.artist,
 				"ALBUMARTIST": fixture.albumArtist, "COMPILATION": fixture.compilation,
-				"MUSICBRAINZ_ALBUMID": "compilation-release",
+				"MUSICBRAINZ_ALBUMID": corpusRelease,
 			}, filepath.Join("/music/Compilations/Shared Compilation", string(rune('1'+i))+" - Track.flac"))
 			if !h.CompilationSet || !h.Compilation || h.AlbumArtist != "Various Artists" || len(h.Credits) != 1 {
 				t.Fatalf("compilation hydration %d = %+v", i, h)
@@ -171,7 +171,7 @@ func TestHydrationRuleCorpus(t *testing.T) {
 			albumIDs[h.ReleaseMBID] = true
 			trackArtists[h.Credits[0].Artist] = true
 		}
-		if len(albumIDs) != 1 || !albumIDs["compilation-release"] || len(trackArtists) != 3 {
+		if len(albumIDs) != 1 || !albumIDs[corpusRelease] || len(trackArtists) != 3 {
 			t.Fatalf("compilation groups = %v, track artists = %v", albumIDs, trackArtists)
 		}
 	})
@@ -179,34 +179,34 @@ func TestHydrationRuleCorpus(t *testing.T) {
 	t.Run("mbid-first-grouping-input", func(t *testing.T) {
 		albumIDs := map[string]bool{}
 		for _, fixture := range []struct{ album, releaseID string }{
-			{album: "Same Album", releaseID: "release-a"},
-			{album: "Same Album", releaseID: "release-b"},
-			{album: "Alternate Spelling", releaseID: "release-a"},
+			{album: "Same Album", releaseID: corpusRelease},
+			{album: "Same Album", releaseID: corpusGroup},
+			{album: "Alternate Spelling", releaseID: corpusRelease},
 		} {
 			h := music.MapHydration(map[string]string{
 				"ALBUM": fixture.album, "ARTIST": "The Artist", "MUSICBRAINZ_ALBUMID": fixture.releaseID,
 			}, "/music/The Artist/Album/01 - Track.flac")
 			albumIDs[h.ReleaseMBID] = true
 		}
-		if len(albumIDs) != 2 || !albumIDs["release-a"] || !albumIDs["release-b"] {
-			t.Fatalf("MBID-first album inputs = %v, want release-a and release-b", albumIDs)
+		if len(albumIDs) != 2 || !albumIDs[corpusRelease] || !albumIDs[corpusGroup] {
+			t.Fatalf("MBID-first album inputs = %v, want both release IDs", albumIDs)
 		}
 
 		artistIDs := map[string]bool{}
 		for _, artist := range []string{"The Artist", "Artist, The"} {
 			h := music.MapHydration(map[string]string{
 				"ALBUM": "Album", "ARTIST": artist, "ALBUMARTIST": artist,
-				"MUSICBRAINZ_ARTISTID": "artist-1", "MUSICBRAINZ_ALBUMARTISTID": "album-artist-1",
-				"MUSICBRAINZ_RELEASEGROUPID": "release-group-1",
+				"MUSICBRAINZ_ARTISTID": corpusArtist, "MUSICBRAINZ_ALBUMARTISTID": corpusRelease,
+				"MUSICBRAINZ_RELEASEGROUPID": corpusGroup,
 			}, "/music/Artist/Album/01 - Track.flac")
-			if h.AlbumArtistMBID != "album-artist-1" || h.ReleaseGroupMBID != "release-group-1" ||
-				len(h.Credits) != 1 || h.Credits[0].MBID != "artist-1" {
+			if h.AlbumArtistMBID != corpusRelease || h.ReleaseGroupMBID != corpusGroup ||
+				len(h.Credits) != 1 || h.Credits[0].MBID != corpusArtist {
 				t.Fatalf("MBID hydration = %+v", h)
 			}
 			artistIDs[h.ArtistMBID] = true
 		}
-		if len(artistIDs) != 1 || !artistIDs["artist-1"] {
-			t.Fatalf("MBID-first artist inputs = %v, want artist-1", artistIDs)
+		if len(artistIDs) != 1 || !artistIDs[corpusArtist] {
+			t.Fatalf("MBID-first artist inputs = %v, want %s", artistIDs, corpusArtist)
 		}
 	})
 }
@@ -253,10 +253,23 @@ func compilationTagFamily() sdktest.MatchFamily {
 	}}
 }
 
+const (
+	corpusArtist  = "11111111-1111-4111-8111-111111111111"
+	corpusRelease = "22222222-2222-4222-8222-222222222222"
+	corpusGroup   = "33333333-3333-4333-8333-333333333333"
+)
+
+func TestGenericTitleMissingCandidateYear(t *testing.T) {
+	score := music.NewScorer().Score(sdk.Candidate{Title: "Intro"}, sdk.ParsedMedia{Title: "Intro", Year: 2001})
+	if score >= music.AutoApplyThreshold {
+		t.Fatalf("Intro without candidate year auto-matched: %v", score)
+	}
+}
+
 func mbidGroupingFamily() sdktest.MatchFamily {
 	return sdktest.MatchFamily{Name: "mbid-first-grouping-input", Cases: []sdktest.MatchCase{{
 		Name: "release-and-artist-mbids-preserve-title-match", Path: "01.flac", Probe: sdk.ParseProbe{Tags: map[string]string{
-			"TITLE": "Airbag", "MUSICBRAINZ_ALBUMID": "release-1", "MUSICBRAINZ_ARTISTID": "artist-1",
+			"TITLE": "Airbag", "MUSICBRAINZ_ALBUMID": corpusRelease, "MUSICBRAINZ_ARTISTID": corpusArtist,
 		}}, Candidates: []sdk.Candidate{{ID: "airbag", Title: "Airbag"}}, WantID: "airbag",
 	}}}
 }

@@ -30,6 +30,7 @@ func recordingSearchHints(tags Hydration) map[string]string {
 	}
 	if id := strings.TrimSpace(tags.RecordingMBID); mbidPattern.MatchString(id) {
 		add(hintRecordingClause, " AND rid:"+strings.ToLower(id))
+		return hints
 	}
 	for _, credit := range tags.Credits {
 		if tags.Sources["artist"] == HydrationSourcePath {

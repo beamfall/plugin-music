@@ -214,3 +214,63 @@ func TestFallbackTitle(t *testing.T) {
 		}
 	}
 }
+
+func TestParseYearInArtistAndRemaster(t *testing.T) {
+	for path, title := range map[string]string{
+		"01 - The 1975 - Chocolate.flac":    "Chocolate",
+		"02 - Money - 2011 Remaster.flac":   "Money - 2011 Remaster",
+		"02 - Money - Remaster 2011.flac":   "Money - Remaster 2011",
+		"02 - Money - Remastered 2011.flac": "Money - Remastered 2011",
+		"02 - Money (Remastered 2011).flac": "Money (Remastered 2011)",
+	} {
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != title || got.Year != 0 {
+			t.Errorf("Parse(%q) = %+v, %v", path, got, ok)
+		}
+	}
+}
+
+func TestSplitYearProtectsBracketedAndLeadingYears(t *testing.T) {
+	for _, tc := range []struct {
+		in        string
+		wantTitle string
+		wantYear  int
+	}{
+		{"Song Title [2020]", "Song Title ", 2020},
+		{"1999 (2020)", "1999 ", 2020},
+		{"2001 A Space Odyssey (1968)", "2001 A Space Odyssey ", 1968},
+	} {
+		gotTitle, gotYear := splitYear(tc.in)
+		if gotTitle != tc.wantTitle || gotYear != tc.wantYear {
+			t.Errorf("splitYear(%q) = (%q, %d), want (%q, %d)", tc.in, gotTitle, gotYear, tc.wantTitle, tc.wantYear)
+		}
+	}
+}
+
+func TestParseYearBeforeTagsAndQualifiers(t *testing.T) {
+	for path, title := range map[string]string{
+		"01 - Song (1999) [FLAC].flac":   "Song",
+		"01 - Song (1999) (Live).flac":   "Song (Live)",
+		"01 - Song [1999] [320kbps].mp3": "Song",
+	} {
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != title || got.Year != 1999 {
+			t.Errorf("Parse(%q) = %q (%d), %v; want %q (1999)", path, got.Title, got.Year, ok, title)
+		}
+	}
+}
+
+func TestParseBracketedYearBeforeLooseText(t *testing.T) {
+	for _, path := range []string{
+		"Artist - Title (2004) FLAC.mp3",
+		"Title (2004) 320kbps.mp3",
+		"Title (2004) feat. X.mp3",
+		"Title (2004) - Live.mp3",
+		"Title_(2004)_FLAC.mp3",
+	} {
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != "Title" || got.Year != 2004 {
+			t.Errorf("Parse(%q) = %q (%d), %v", path, got.Title, got.Year, ok)
+		}
+	}
+}

@@ -14,6 +14,18 @@ import (
 	scrobble "github.com/beamfall/plugin-sdk/scrobble"
 )
 
+func TestLastFMPerTrackRejection(t *testing.T) {
+	for _, body := range []string{
+		`{"scrobbles":{"@attr":{"ignored":"1"}}}`,
+		`{"scrobbles":{"scrobble":{"ignoredMessage":{"code":"3"}}}}`,
+		`{"scrobbles":{"scrobble":[{"ignoredMessage":{"code":0}},{"ignoredMessage":{"code":2}}]}}`,
+	} {
+		if err := lastfmEnvelopeError(&http.Response{Body: io.NopCloser(strings.NewReader(body))}); err == nil {
+			t.Errorf("accepted %s", body)
+		}
+	}
+}
+
 // newScrobbleTestServer starts an httptest.Server running handler and
 // registers its Close via t.Cleanup, removing the repeated
 // httptest.NewServer/defer Close() boilerplate from each adapter test below.
@@ -39,7 +51,7 @@ func TestListenBrainzAdapterPostsTokenListen(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	})
 	if err != nil {
@@ -51,7 +63,7 @@ func TestListenBrainzAdapterPostsTokenListen(t *testing.T) {
 	if gotPath != "/1/submit-listens" {
 		t.Errorf("path = %q, want /1/submit-listens", gotPath)
 	}
-	if !strings.Contains(gotBody, "mbid-123") || !strings.Contains(gotBody, "Some Track") {
+	if !strings.Contains(gotBody, testRecordingID) || !strings.Contains(gotBody, "Some Track") {
 		t.Errorf("body missing identity/title: %s", gotBody)
 	}
 }
@@ -102,7 +114,7 @@ func TestLastFMAdapterSignsForm(t *testing.T) {
 
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	})
@@ -172,30 +184,22 @@ func TestLastFMAdapterEnrichesArtistAlbumWhenPresent(t *testing.T) {
 	}
 }
 
-// TestLastFMAdapterOmitsArtistAlbumWhenAbsent: degrade path — an
-// un-hydrated track (empty MusicMetadata) sends no artist/album params; the
-// recording mbid remains the identity handle.
-func TestLastFMAdapterOmitsArtistAlbumWhenAbsent(t *testing.T) {
-	var form string
-	srv := newScrobbleTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		form = string(b)
-		w.WriteHeader(http.StatusOK)
-	})
-
-	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
-	if err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
-		Secret:   "session-key-7",
-	}); err != nil {
-		t.Fatalf("Submit: %v", err)
-	}
-	if strings.Contains(form, "artist=") || strings.Contains(form, "album=") {
-		t.Errorf("degraded scrobble must omit empty artist/album: %s", form)
-	}
-	if !strings.Contains(form, "mbid=mbid-9") {
-		t.Errorf("recording mbid must remain the identity handle: %s", form)
+// TestLastFMAdapterFailsFastOnMissingArtistTrackOrTimestamp: Last.fm requires
+// track, artist, and a non-zero WatchedAt timestamp.
+func TestLastFMAdapterFailsFastOnMissingArtistTrackOrTimestamp(t *testing.T) {
+	a := NewLastFMAdapter(http.DefaultClient, "https://ws.audioscrobbler.com/2.0/", "api-key-1", "shared-secret-1")
+	for _, ev := range []scrobble.WatchedEvent{
+		{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		{Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
+		{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}},
+	} {
+		if err := a.Submit(context.Background(), scrobble.Scrobble{
+			Event:    ev,
+			Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
+			Secret:   "session-key-7",
+		}); err == nil {
+			t.Errorf("Submit(%+v) = nil, want error", ev)
+		}
 	}
 }
 
@@ -216,16 +220,16 @@ func TestListenBrainzAdapterEnrichesMetadataWhenPresent(t *testing.T) {
 			Title: "Some Track",
 			Music: scrobble.MusicMetadata{
 				Artist: "An Artist", Album: "An Album",
-				ArtistMBID: "artist-mbid-1", ReleaseMBID: "release-mbid-2",
+				ArtistMBID: testArtistID + ";invalid;" + testOtherArtistID + ";" + testArtistID, ReleaseMBID: testReleaseID,
 			},
 			WatchedAt: time.Unix(1_700_000_000, 0),
 		},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	}); err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	for _, want := range []string{"An Artist", "An Album", "artist_name", "release_name", "artist-mbid-1", "release-mbid-2", "artist_mbids", "release_mbid"} {
+	for _, want := range []string{"An Artist", "An Album", "artist_name", "release_name", `"artist_mbids":["` + testArtistID + `","` + testOtherArtistID + `"]`, testReleaseID, "release_mbid"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("ListenBrainz body missing %q: %s", want, body)
 		}
@@ -245,7 +249,7 @@ func TestListenBrainzAdapterDegradesWhenMetadataAbsent(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	if err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	}); err != nil {
 		t.Fatalf("Submit: %v", err)
@@ -270,7 +274,7 @@ func TestLastFMAdapterNon2xxResponseReturnsError(t *testing.T) {
 
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	})
@@ -295,7 +299,7 @@ func TestLastFMAdapterErrorEnvelopeOn2xxReturnsError(t *testing.T) {
 
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	})
@@ -324,11 +328,27 @@ func TestLastFMAdapterAcceptsSuccessBody(t *testing.T) {
 
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	if err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	}); err != nil {
 		t.Fatalf("Submit err = %v, want nil for a documented success body", err)
+	}
+}
+
+func TestLastFMAdapterIgnoredAttrOn2xxReturnsError(t *testing.T) {
+	srv := newScrobbleTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"scrobbles":{"@attr":{"accepted":0,"ignored":1}}}`))
+	})
+	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
+	err := a.Submit(context.Background(), scrobble.Scrobble{
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
+		Secret:   "session-key-7",
+	})
+	if err == nil || !strings.Contains(err.Error(), "ignored") {
+		t.Fatalf("Submit err = %v, want ignored scrobble error", err)
 	}
 }
 
@@ -341,7 +361,7 @@ func TestLastFMAdapterAcceptsEmptyBody(t *testing.T) {
 
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	if err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	}); err != nil {
@@ -407,7 +427,7 @@ func TestLastFMAdapterUnreadableBodyFailsClosed(t *testing.T) {
 	})
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	})
@@ -427,7 +447,7 @@ func TestLastFMAdapterNullBodyFailsClosed(t *testing.T) {
 	})
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	})
@@ -511,7 +531,7 @@ func TestListenBrainzAdapterNon2xxResponseReturnsError(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	})
 	if err == nil {
@@ -533,7 +553,7 @@ func TestLastFMAdapterRateLimitedReturnsTypedError(t *testing.T) {
 
 	a := NewLastFMAdapter(srv.Client(), srv.URL, "api-key-1", "shared-secret-1")
 	err := a.Submit(context.Background(), scrobble.Scrobble{
-		Event:    scrobble.WatchedEvent{Title: "A Song", WatchedAt: time.Unix(1_700_000_000, 0)},
+		Event:    scrobble.WatchedEvent{Title: "A Song", Music: scrobble.MusicMetadata{Artist: "An Artist"}, WatchedAt: time.Unix(1_700_000_000, 0)},
 		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-9"},
 		Secret:   "session-key-7",
 	})
@@ -563,7 +583,7 @@ func TestListenBrainzAdapterRateLimitedReturnsTypedError(t *testing.T) {
 	a := NewListenBrainzAdapter(srv.Client(), srv.URL)
 	err := a.Submit(context.Background(), scrobble.Scrobble{
 		Event:    scrobble.WatchedEvent{Title: "Some Track", WatchedAt: time.Unix(1_700_000_000, 0)},
-		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: "mbid-123"},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
 		Secret:   "user-token",
 	})
 	if !errors.Is(err, ErrRateLimited) {
