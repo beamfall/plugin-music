@@ -132,7 +132,7 @@ func (p *Parser) Parse(path string, probe sdk.ParseProbe) (sdk.ParsedMedia, bool
 	// A bare ordinal stem ("07.flac") carries no separator for
 	// stripTrackPrefix, but it is still the track number. After an artist
 	// ("Artist - 22.flac") the number is the title alone.
-	if parsed.Index == 0 && track == 0 && !strings.Contains(name, " - ") && reBareOrdinal.MatchString(parsed.Title) {
+	if parsed.Index == 0 && track == 0 && !hasLetter(name) && reBareOrdinal.MatchString(parsed.Title) {
 		parsed.Index = atoi(parsed.Title)
 	}
 	return parsed, true
@@ -215,7 +215,16 @@ func splitYear(raw string) (title string, year int) {
 // given the text before it: the whole of a dashed segment ("Prince - 1999"), or
 // the end of a qualifier whose bracket opened earlier ("Song (Live 1999)").
 func yearIsTitleText(head string) bool {
-	return reDashEnd.MatchString(head) || strings.LastIndexAny(head, "([") > strings.LastIndexAny(head, ")]")
+	open := 0
+	for _, r := range head {
+		switch r {
+		case '(', '[':
+			open++
+		case ')', ']':
+			open = max(open-1, 0)
+		}
+	}
+	return open > 0 || reDashEnd.MatchString(head)
 }
 
 // cleanTitle turns a raw title fragment into a display title: "."/"_" → spaces,
