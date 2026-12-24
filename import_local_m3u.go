@@ -251,6 +251,13 @@ func (s localM3USource) Stream(
 			continue
 		}
 		media, err := root.openRegularContext(ctx, relativePath, 0)
+		// Some exporters write spaces as %20. A file literally named that
+		// way wins, so decode only when the written name does not exist.
+		if errors.Is(err, os.ErrNotExist) && strings.Contains(path, "%20") && !strings.HasPrefix(strings.ToLower(path), "file:") {
+			if relativePath, itemPath, err = localM3UMediaPath(root.path(), strings.ReplaceAll(path, "%20", " ")); err == nil {
+				media, err = root.openRegularContext(ctx, relativePath, 0)
+			}
+		}
 		if err != nil {
 			skip(err)
 			continue
@@ -358,10 +365,12 @@ func localM3UMediaPath(rootPath, entry string) (string, string, error) {
 			return "", "", newLocalM3UError("resolve", "", ErrLocalM3UInvalidPath, nil)
 		}
 		entry = u.Path
+		// file:///C:/... parses with a slash ahead of the drive letter.
+		if drive := strings.TrimPrefix(entry, "/"); filepath.VolumeName(drive) != "" {
+			entry = drive
+		}
 	} else if strings.Contains(entry, "://") {
 		return "", "", newLocalM3UError("resolve", "", ErrLocalM3UInvalidPath, nil)
-	} else {
-		entry = strings.ReplaceAll(entry, "%20", " ")
 	}
 	entry = strings.ReplaceAll(entry, `\`, "/")
 	nativePath := filepath.FromSlash(entry)

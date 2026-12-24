@@ -63,7 +63,8 @@ func TestPlaylistContainerRecordingIDs(t *testing.T) {
 
 func TestM3UPathDecodingStaysConfined(t *testing.T) {
 	dir := t.TempDir()
-	for _, path := range []string{`disc\song%20one.flac`, "file://" + filepath.ToSlash(dir) + "/disc/song%20one.flac"} {
+	fileURL := "file:///" + strings.TrimPrefix(filepath.ToSlash(dir), "/") + "/disc/song%20one.flac"
+	for _, path := range []string{`disc\song one.flac`, fileURL} {
 		_, got, err := localM3UMediaPath(dir, path)
 		if err != nil || got != filepath.Join(dir, "disc", "song one.flac") {
 			t.Errorf("%q: %q %v", path, got, err)
@@ -472,5 +473,22 @@ func TestMusicBrainzRecordingIDIgnoresReleaseTrackID(t *testing.T) {
 	}
 	if got != "" {
 		t.Fatalf("musicBrainzRecordingID = %q, want empty: a release track id is not a recording id", got)
+	}
+}
+
+func TestLocalM3UPercent20PrefersLiteralName(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"song%20one.mp3", "song one.mp3", "song two.mp3"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m3u := filepath.Join(dir, "list.m3u")
+	if err := os.WriteFile(m3u, []byte("song%20one.mp3\nsong%20two.mp3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	items, err := NewLocalM3USource(m3u).Items(context.Background()) //nolint:staticcheck // deliberate SDK 0.x compatibility assertion
+	if err != nil || len(items) != 2 || filepath.Base(items[0].Path) != "song%20one.mp3" || filepath.Base(items[1].Path) != "song two.mp3" {
+		t.Fatalf("items = %+v, err = %v", items, err)
 	}
 }
