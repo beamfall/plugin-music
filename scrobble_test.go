@@ -761,3 +761,187 @@ func TestRetryAfterDurationSaturatesOnOverflow(t *testing.T) {
 		}
 	}
 }
+
+type failIfCalledDoer struct {
+	t *testing.T
+}
+
+func (d failIfCalledDoer) Do(req *http.Request) (*http.Response, error) {
+	d.t.Fatalf("unexpected HTTP request to %s", req.URL.Redacted())
+	return nil, errors.New("unexpected request")
+}
+
+type failIfCalledSecretSource struct {
+	t *testing.T
+}
+
+func (s failIfCalledSecretSource) Secret(ref string) (string, error) {
+	s.t.Fatalf("unexpected secret lookup for %q", ref)
+	return "", errors.New("unexpected secret lookup")
+}
+
+func TestEndpointOriginFailsClosed(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"https://example.test/2.0/", "https://example.test"},
+		{"http://127.0.0.1:8080/api", "http://127.0.0.1:8080"},
+		{"", ""},
+		{"   ", ""},
+		{"example.test/2.0/", ""},
+		{"//example.test/2.0/", ""},
+		{"https:///2.0/", ""},
+		{"https://example.test/%zz", ""},
+	}
+	for _, tc := range cases {
+		if got := endpointOrigin(tc.raw); got != tc.want {
+			t.Errorf("endpointOrigin(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestScrobbleFactoriesValidateBaseURL(t *testing.T) {
+	srv := newScrobbleTestServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	cases := []struct {
+		name    string
+		baseURL string
+		wantErr bool
+	}{
+		{"empty defaults to production", "", false},
+		{"whitespace defaults to production", "   ", false},
+		{"valid https", "https://example.test/2.0/", false},
+		{"uppercase https", "HTTPS://example.test/2.0/", false},
+		{"valid httptest loopback", srv.URL, false},
+		{"valid localhost http", "http://localhost:8080/api", false},
+		{"valid 127.0.0.2 http", "http://127.0.0.2:8080", false},
+		{"valid ipv6 loopback http", "http://[::1]:8080", false},
+		{"non-loopback http rejected", "http://example.test/2.0/", true},
+		{"localhost lookalike rejected", "http://localhost.evil.test/", true},
+		{"loopback ip lookalike rejected", "http://127.0.0.1.evil.test/", true},
+		{"loopback out-of-range octet rejected", "http://127.0.0.256/", true},
+		{"loopback leading-zero octet rejected", "http://127.00.0.1/", true},
+		{"loopback short form rejected", "http://127.1/", true},
+		{"unspecified ip rejected", "http://0.0.0.0:8080/", true},
+		{"non-http scheme rejected", "ftp://example.test/", true},
+		{"missing scheme rejected", "example.test", true},
+		{"empty host rejected", "https:///2.0/", true},
+		{"empty hostname with port rejected", "https://:443/", true},
+		{"userinfo rejected", "https://user:pass@example.test/", true},
+		{"username-only userinfo rejected", "https://user@example.test/", true},
+		{"query rejected", "https://example.test/?token=secret", true},
+		{"bare query rejected", "https://example.test/?", true},
+		{"fragment rejected", "https://example.test/#frag", true},
+		{"bare fragment rejected", "https://example.test/#", true},
+		{"malformed url rejected", "https://example.test/%zz", true},
+	}
+
+	for _, tc := range cases {
+		t.Run("lastfm/"+tc.name, func(t *testing.T) {
+			cfg := scrobble.AdapterConfig{APIKeyRef: "k", APISecretRef: "s", BaseURL: tc.baseURL}
+			secrets := sequentialSecretSource{values: []string{"api-key", "api-secret"}}
+			adapter, err := LastFMScrobbleFactory(srv.Client(), cfg, &secrets)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("LastFMScrobbleFactory(%q): want error, got nil", tc.baseURL)
+				}
+				if adapter != nil {
+					t.Fatalf("LastFMScrobbleFactory(%q): want nil adapter on error", tc.baseURL)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LastFMScrobbleFactory(%q): unexpected error: %v", tc.baseURL, err)
+			}
+			if adapter == nil {
+				t.Fatalf("LastFMScrobbleFactory(%q): got nil adapter", tc.baseURL)
+			}
+		})
+
+		t.Run("listenbrainz/"+tc.name, func(t *testing.T) {
+			cfg := scrobble.AdapterConfig{BaseURL: tc.baseURL}
+			adapter, err := ListenBrainzScrobbleFactory(srv.Client(), cfg, nil)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("ListenBrainzScrobbleFactory(%q): want error, got nil", tc.baseURL)
+				}
+				if adapter != nil {
+					t.Fatalf("ListenBrainzScrobbleFactory(%q): want nil adapter on error", tc.baseURL)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ListenBrainzScrobbleFactory(%q): unexpected error: %v", tc.baseURL, err)
+			}
+			if adapter == nil {
+				t.Fatalf("ListenBrainzScrobbleFactory(%q): got nil adapter", tc.baseURL)
+			}
+		})
+	}
+}
+
+func TestScrobbleFactoryErrorNeverEchoesRawURL(t *testing.T) {
+	const raw = "https://user:s3cr3t-pass@example.test/?token=leak-me#frag-leak"
+
+	_, err := LastFMScrobbleFactory(http.DefaultClient, scrobble.AdapterConfig{
+		APIKeyRef:    "k",
+		APISecretRef: "s",
+		BaseURL:      raw,
+	}, failIfCalledSecretSource{t: t})
+	if err == nil {
+		t.Fatal("LastFMScrobbleFactory: want error for invalid base URL, got nil")
+	}
+	for _, secret := range []string{"s3cr3t-pass", "leak-me", "frag-leak"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("LastFMScrobbleFactory error echoed %q: %v", secret, err)
+		}
+	}
+
+	_, err = ListenBrainzScrobbleFactory(http.DefaultClient, scrobble.AdapterConfig{
+		BaseURL: raw,
+	}, nil)
+	if err == nil {
+		t.Fatal("ListenBrainzScrobbleFactory: want error for invalid base URL, got nil")
+	}
+	for _, secret := range []string{"s3cr3t-pass", "leak-me", "frag-leak"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Errorf("ListenBrainzScrobbleFactory error echoed %q: %v", secret, err)
+		}
+	}
+}
+
+func TestScrobbleConstructorsFailClosedOnInvalidBaseURL(t *testing.T) {
+	const raw = "https://user:s3cr3t-pass@example.test/?token=leak-me"
+	sample := scrobble.Scrobble{
+		Event: scrobble.WatchedEvent{
+			Title:     "A Song",
+			Music:     scrobble.MusicMetadata{Artist: "An Artist"},
+			WatchedAt: time.Unix(1_700_000_000, 0),
+		},
+		Identity: scrobble.ExternalID{Scheme: SchemeMusicBrainzRecording, Value: testRecordingID},
+		Secret:   "session-key-7",
+	}
+
+	lastfm := NewLastFMAdapter(failIfCalledDoer{t: t}, raw, "api-key", "api-secret")
+	if got := lastfm.DeclaredEndpoints(); len(got) != 0 {
+		t.Errorf("LastFMAdapter.DeclaredEndpoints() = %v, want empty", got)
+	}
+	if err := lastfm.Submit(context.Background(), sample); err == nil {
+		t.Fatal("LastFMAdapter.Submit err = nil, want validation error")
+	} else if strings.Contains(err.Error(), "s3cr3t-pass") || strings.Contains(err.Error(), "leak-me") {
+		t.Errorf("LastFMAdapter.Submit error echoed raw URL material: %v", err)
+	}
+
+	listenbrainz := NewListenBrainzAdapter(failIfCalledDoer{t: t}, raw)
+	if got := listenbrainz.DeclaredEndpoints(); len(got) != 0 {
+		t.Errorf("ListenBrainzAdapter.DeclaredEndpoints() = %v, want empty", got)
+	}
+	if err := listenbrainz.Submit(context.Background(), sample); err == nil {
+		t.Fatal("ListenBrainzAdapter.Submit err = nil, want validation error")
+	} else if strings.Contains(err.Error(), "s3cr3t-pass") || strings.Contains(err.Error(), "leak-me") {
+		t.Errorf("ListenBrainzAdapter.Submit error echoed raw URL material: %v", err)
+	}
+}
