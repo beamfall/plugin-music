@@ -42,6 +42,49 @@ func TestMapFolderFallback(t *testing.T) {
 	}
 }
 
+// Every usual spelling of a disc folder belongs to the album above it.
+func TestDiscFolderSpellings(t *testing.T) {
+	for _, folder := range []string{"CD1", "cd 01", "Disc 1", "Disk 1", "Disc_1", "CD-1", "Disc 1 - The Early Years", "CD 1 (Live)"} {
+		h := MapHydration(nil, "/music/Radiohead/OK Computer/"+folder+"/01 - Airbag.flac")
+		if h.Album != "OK Computer" || h.AlbumArtist != "Radiohead" || h.DiscNumber != 1 {
+			t.Errorf("%q: album %q by %q, disc %d", folder, h.Album, h.AlbumArtist, h.DiscNumber)
+		}
+	}
+	for _, folder := range []string{"Discovery", "Disco 2000", "CD 100"} {
+		if h := MapHydration(nil, "/music/Artist/"+folder+"/01 - Song.flac"); h.Album != folder || h.AlbumArtist != "Artist" {
+			t.Errorf("%q: album %q by %q", folder, h.Album, h.AlbumArtist)
+		}
+	}
+}
+
+// The folder that holds the whole library names neither an artist nor an
+// album. Leaving the album artist empty lets the host use the track's artist.
+func TestLibraryFolderIsNoArtistOrAlbum(t *testing.T) {
+	tags := map[string]string{"TITLE": "Come Together", "ARTIST": "The Beatles", "ALBUM": "Abbey Road"}
+	h := MapHydration(tags, "/media/music/Abbey Road/01 Come Together.mp3")
+	if h.AlbumArtist != "" || h.Album != "Abbey Road" || len(h.Credits) != 1 || h.Credits[0].Artist != "The Beatles" {
+		t.Errorf("tagged album in the library folder = %+v", h)
+	}
+	delete(tags, "ALBUM")
+	for _, path := range []string{"/media/music/Come Together.mp3", "/srv/Music/Downloads/Come Together.mp3"} {
+		if h := MapHydration(tags, path); h.Album != "" || h.AlbumArtist != "" {
+			t.Errorf("%s: album %q by %q, want neither", path, h.Album, h.AlbumArtist)
+		}
+	}
+	h = MapHydration(nil, "/media/music/Abbey Road/01 Come Together.mp3")
+	if h.Album != "Abbey Road" || h.AlbumArtist != "" || len(h.Credits) != 0 {
+		t.Errorf("untagged album in the library folder = %+v", h)
+	}
+	h = MapHydration(tags, "/media/music/The Beatles/Abbey Road/01 Come Together.mp3")
+	if h.Album != "Abbey Road" || h.AlbumArtist != "The Beatles" {
+		t.Errorf("artist folder no longer read: %+v", h)
+	}
+	h = MapHydration(nil, "/media/music/Madonna/Music/01 Music.mp3")
+	if h.Album != "Music" || h.AlbumArtist != "Madonna" {
+		t.Errorf("album named like a library folder = %+v", h)
+	}
+}
+
 func TestMapRemainingStandardTags(t *testing.T) {
 	h := MapHydration(map[string]string{
 		"TCOM":                       "Alice Composer",

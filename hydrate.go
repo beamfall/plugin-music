@@ -304,8 +304,11 @@ func deriveHydrationFromPath(h *Hydration, path string) {
 		albumDir = filepath.Dir(albumDir)
 	}
 	artist := filepath.Base(filepath.Dir(albumDir))
-	if !usablePathComponent(artist) {
+	if !usablePathComponent(artist) || isLibraryFolder(albumDir) {
 		return
+	}
+	if libraryFolders[strings.ToLower(artist)] {
+		artist = "" // "music/Abbey Road/01.flac" names an album but no artist
 	}
 	album, year := splitAlbumFolder(filepath.Base(albumDir))
 	if h.Album == "" && usablePathComponent(album) {
@@ -324,6 +327,23 @@ func deriveHydrationFromPath(h *Hydration, path string) {
 		h.Credits = []Credit{{Artist: artist, CreditedAs: artist}}
 		h.Sources["artist"] = HydrationSourcePath
 	}
+}
+
+// libraryFolders are the names of folders that hold a music collection
+// ("/media/music"): never an artist, and not the album of the files in it.
+var libraryFolders = map[string]bool{
+	"music": true, "my music": true, "musique": true, "musik": true, "música": true, "musica": true,
+	"muziek": true, "audio": true, "media": true, "mp3": true, "mp3s": true, "flac": true,
+	"songs": true, "albums": true, "downloads": true,
+}
+
+// isLibraryFolder reports whether dir is a folder that holds a music
+// collection. One inside an artist's folder of a collection is an album of
+// that name ("music/Madonna/Music").
+func isLibraryFolder(dir string) bool {
+	named := func(dir string) bool { return libraryFolders[strings.ToLower(filepath.Base(dir))] }
+	parent := filepath.Dir(dir)
+	return named(dir) && (named(parent) || !named(filepath.Dir(parent)))
 }
 
 func discFolderNumber(name string) int {

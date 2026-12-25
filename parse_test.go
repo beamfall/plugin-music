@@ -300,3 +300,28 @@ func TestParseKeepsNumberThatIsTitleText(t *testing.T) {
 		}
 	}
 }
+
+// Common untagged rip names: the number is the track, not part of the title.
+func TestUntaggedRipNames(t *testing.T) {
+	for _, c := range []struct {
+		file, title string
+		track       int
+	}{
+		{"01_come_together.mp3", "come together", 1},
+		{"05 – Song.mp3", "Song", 5},
+		{"05 – Artist – Song.mp3", "Song", 5},
+		{"The Beatles - 01 - Come Together.mp3", "Come Together", 1},
+		{"The Beatles - Abbey Road - 12 - Polythene Pam.mp3", "Polythene Pam", 12},
+		{"Adele - 21 - 05 - Set Fire to the Rain.mp3", "Set Fire to the Rain", 5},
+		{"05 - Artist - Live and Let Die.mp3", "Live and Let Die", 5},
+		{"05 - Artist - Live Forever.mp3", "Live Forever", 5},
+		{"Artist - 22.mp3", "22", 0},
+		{"01 - Prince - 1999.flac", "1999", 1},
+	} {
+		path := "/music/Artist/Album/" + c.file
+		got, ok := NewParser().Parse(path, sdk.ParseProbe{})
+		if !ok || got.Title != c.title || got.Index != c.track {
+			t.Errorf("Parse(%q) = %q, track %d; want %q, track %d", c.file, got.Title, got.Index, c.title, c.track)
+		}
+	}
+}

@@ -35,7 +35,10 @@ var (
 	// group is the disc; the second is the track. Anchored at the start after
 	// separator trimming so a number inside the title (e.g. "Symphony No. 5")
 	// is never mistaken for a track ordinal.
-	reTrackPrefix = regexp.MustCompile(`^(?:(\d{1,2})[-.])?(\d{1,3})(?:[.\-)]|\s)+`)
+	reTrackPrefix = regexp.MustCompile(`^(?:(\d{1,2})[-.])?(\d{1,3})(?:[.\-–—)_]|\s)+`)
+	// A track number between dashes, after the artist and maybe the album
+	// ("Artist - Album - 05 - Title"). Group: the track.
+	reTrackSegment = regexp.MustCompile(`^.*[^\s_.-].*[\s_]-[\s_]+(\d{1,2}|0\d{2})[\s_]+-[\s_]+`)
 	// A 4-digit year token (1900–2099 range-guarded in code), optionally
 	// parenthesized or bracketed — some rips fold the album year into the filename.
 	reYear = regexp.MustCompile(`(?:[(\[]\s*)?\b(19\d{2}|20\d{2})\b\s*[)\]]?\s*$`)
@@ -46,11 +49,13 @@ var (
 	// A dash suffix that qualifies the title before the year.
 	reDashQualifier = regexp.MustCompile(`(?i)^[\s_.]*-[\s_.]*(?:live|demo|acoustic|remix|edit|mono|stereo|instrumental)\b`)
 	// reDashEnd matches text that ends in a spaced dash with a name before it.
-	reDashEnd         = regexp.MustCompile(`[^\s_.-][\s_.]+-[\s_.]*$`)
-	reFormatTag       = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:flac|mp3|aac|alac|ogg|wav|cd|web|vinyl|\d{2,4}\s*k(?:bps)?|\d{2}\s*-?\s*bit)\s*[)\]]`)
-	reRemasterLead    = regexp.MustCompile(`(?i)\bremaster(?:ed)?\s*$`)
-	reRemaster        = regexp.MustCompile(`(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$`)
-	reDiscFolder      = regexp.MustCompile(`(?i)^(?:cd|disc)\s*0*(\d{1,2})$`)
+	reDashEnd      = regexp.MustCompile(`[^\s_.-][\s_.]+-[\s_.]*$`)
+	reFormatTag    = regexp.MustCompile(`(?i)\s*[(\[]\s*(?:flac|mp3|aac|alac|ogg|wav|cd|web|vinyl|\d{2,4}\s*k(?:bps)?|\d{2}\s*-?\s*bit)\s*[)\]]`)
+	reRemasterLead = regexp.MustCompile(`(?i)\bremaster(?:ed)?\s*$`)
+	reRemaster     = regexp.MustCompile(`(?i)^(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?$`)
+	// A disc folder of an album, maybe with the disc's own title: "CD1",
+	// "Disk 2", "Disc 1 - The Early Years", "CD 2 (Live)".
+	reDiscFolder      = regexp.MustCompile(`(?i)^(?:cd|dis[ck])[\s._-]*0*(\d{1,2})(?:\s*[-–—:(\[].*)?$`)
 	reAlbumFolderYear = regexp.MustCompile(`^(.*?)\s*\((19\d{2}|20\d{2})\)\s*$`)
 )
 
@@ -164,11 +169,16 @@ func hasLetter(s string) bool {
 }
 
 // stripTrackPrefix removes a leading "D-TT" / "TT" ordinal prefix, returning the
-// remainder plus the parsed disc (0 when absent) and track ordinals. A name with
-// no leading ordinal is returned unchanged with (0, 0).
+// remainder plus the parsed disc (0 when absent) and track ordinals. With no
+// leading ordinal, a track number between dashes ("Artist - 05 - Title") is
+// read, and the text after it returned. Any other name is returned unchanged
+// with (0, 0).
 func stripTrackPrefix(name string) (rest string, disc, track int) {
 	m := reTrackPrefix.FindStringSubmatchIndex(name)
 	if m == nil {
+		if m := reTrackSegment.FindStringSubmatchIndex(name); m != nil {
+			return name[m[1]:], 0, atoi(name[m[2]:m[3]])
+		}
 		return name, 0, 0
 	}
 	if m[2] >= 0 {
@@ -234,6 +244,7 @@ func yearIsTitleText(head string) bool {
 func cleanTitle(raw string) string {
 	replaced := strings.NewReplacer(".", " ", "_", " ").Replace(raw)
 	collapsed := strings.Join(strings.Fields(replaced), " ")
+	collapsed = strings.NewReplacer(" – ", " - ", " — ", " - ").Replace(collapsed)
 	if segs := splitDash(collapsed); len(segs) >= 2 {
 		if reRemaster.MatchString(segs[len(segs)-1]) {
 			return strings.Join(segs[len(segs)-2:], " - ")
