@@ -343,14 +343,21 @@ var mountRoots = map[string]bool{
 	"/": true, "/mnt": true, "/media": true, "/srv": true, "/home": true, "/volumes": true, "/users": true,
 }
 
+// storageFolders are names given to the place files are kept, never to an artist
+// ("/data/libraries/Music").
+var storageFolders = map[string]bool{
+	"library": true, "libraries": true, "collection": true, "collections": true, "storage": true,
+	"data": true, "share": true, "shares": true, "shared": true, "nas": true, "files": true, "backup": true,
+}
+
 // isLibraryFolder reports whether dir is a folder that holds a music
-// collection: it has the name of one and sits in another ("Music/Downloads") or
-// on a disk ("/mnt/disk/Music"). Anywhere else the folder above may be an
+// collection: it has the name of one and sits in another ("Music/Downloads"),
+// in a storage folder or on a disk ("/mnt/disk/Music"). Anywhere else the folder above may be an
 // artist with an album of that name ("collection/Madonna/Music").
 func isLibraryFolder(dir string) bool {
 	named := func(dir string) bool { return libraryFolders[strings.ToLower(filepath.Base(dir))] }
 	parent := filepath.Dir(dir)
-	return named(dir) && (named(parent) || mountRoots[strings.ToLower(filepath.ToSlash(filepath.Dir(parent)))])
+	return named(dir) && (named(parent) || storageFolders[strings.ToLower(filepath.Base(parent))] || mountRoots[strings.ToLower(filepath.ToSlash(filepath.Dir(parent)))])
 }
 
 func discFolderNumber(name string) int {
