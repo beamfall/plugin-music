@@ -304,8 +304,11 @@ func deriveHydrationFromPath(h *Hydration, path string) {
 		albumDir = filepath.Dir(albumDir)
 	}
 	artist := filepath.Base(filepath.Dir(albumDir))
-	if !usablePathComponent(artist) {
+	if !usablePathComponent(artist) || isLibraryFolder(albumDir) {
 		return
+	}
+	if libraryFolders[strings.ToLower(artist)] {
+		artist = "" // "music/Abbey Road/01.flac" names an album but no artist
 	}
 	album, year := splitAlbumFolder(filepath.Base(albumDir))
 	if h.Album == "" && usablePathComponent(album) {
@@ -324,6 +327,37 @@ func deriveHydrationFromPath(h *Hydration, path string) {
 		h.Credits = []Credit{{Artist: artist, CreditedAs: artist}}
 		h.Sources["artist"] = HydrationSourcePath
 	}
+}
+
+// libraryFolders are the names of folders that hold a music collection
+// ("/media/music"): never an artist, and not the album of the files in it.
+var libraryFolders = map[string]bool{
+	"music": true, "my music": true, "musique": true, "musik": true, "música": true, "musica": true,
+	"muziek": true, "audio": true, "media": true, "mp3": true, "mp3s": true, "flac": true,
+	"songs": true, "albums": true, "downloads": true,
+}
+
+// mountRoots are where disks are mounted, so what they hold is a disk or a user
+// and never an artist ("/mnt/disk/Music").
+var mountRoots = map[string]bool{
+	"/": true, "/mnt": true, "/media": true, "/srv": true, "/home": true, "/volumes": true, "/users": true,
+}
+
+// storageFolders are names given to the place files are kept, never to an artist
+// ("/data/libraries/Music").
+var storageFolders = map[string]bool{
+	"library": true, "libraries": true, "collection": true, "collections": true, "storage": true,
+	"data": true, "share": true, "shares": true, "shared": true, "nas": true, "files": true, "backup": true,
+}
+
+// isLibraryFolder reports whether dir is a folder that holds a music
+// collection: it has the name of one and sits in another ("Music/Downloads"),
+// in a storage folder or on a disk ("/mnt/disk/Music"). Anywhere else the folder above may be an
+// artist with an album of that name ("collection/Madonna/Music").
+func isLibraryFolder(dir string) bool {
+	named := func(dir string) bool { return libraryFolders[strings.ToLower(filepath.Base(dir))] }
+	parent := filepath.Dir(dir)
+	return named(dir) && (named(parent) || storageFolders[strings.ToLower(filepath.Base(parent))] || mountRoots[strings.ToLower(filepath.ToSlash(filepath.Dir(parent)))])
 }
 
 func discFolderNumber(name string) int {
