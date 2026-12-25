@@ -312,6 +312,7 @@ func TestUntaggedRipNames(t *testing.T) {
 		{"05 – Artist – Song.mp3", "Song", 5},
 		{"The Beatles - 01 - Come Together.mp3", "Come Together", 1},
 		{"The Beatles - Abbey Road - 12 - Polythene Pam.mp3", "Polythene Pam", 12},
+		{"Artist - Album - 100 - Title.mp3", "Title", 100},
 		{"Adele - 21 - 05 - Set Fire to the Rain.mp3", "Set Fire to the Rain", 5},
 		{"05 - Artist - Live and Let Die.mp3", "Live and Let Die", 5},
 		{"05 - Artist - Live Forever.mp3", "Live Forever", 5},

@@ -66,7 +66,7 @@ func TestLibraryFolderIsNoArtistOrAlbum(t *testing.T) {
 		t.Errorf("tagged album in the library folder = %+v", h)
 	}
 	delete(tags, "ALBUM")
-	for _, path := range []string{"/media/music/Come Together.mp3", "/srv/Music/Downloads/Come Together.mp3"} {
+	for _, path := range []string{"/media/music/Come Together.mp3", "/srv/Music/Downloads/Come Together.mp3", "/mnt/disk/Music/Come Together.mp3"} {
 		if h := MapHydration(tags, path); h.Album != "" || h.AlbumArtist != "" {
 			t.Errorf("%s: album %q by %q, want neither", path, h.Album, h.AlbumArtist)
 		}
@@ -79,9 +79,10 @@ func TestLibraryFolderIsNoArtistOrAlbum(t *testing.T) {
 	if h.Album != "Abbey Road" || h.AlbumArtist != "The Beatles" {
 		t.Errorf("artist folder no longer read: %+v", h)
 	}
-	h = MapHydration(nil, "/media/music/Madonna/Music/01 Music.mp3")
-	if h.Album != "Music" || h.AlbumArtist != "Madonna" {
-		t.Errorf("album named like a library folder = %+v", h)
+	for _, path := range []string{"/media/music/Madonna/Music/01 Music.mp3", "/collection/Madonna/Music/01 Music.mp3"} {
+		if h := MapHydration(nil, path); h.Album != "Music" || h.AlbumArtist != "Madonna" {
+			t.Errorf("%s: album %q by %q, want Music by Madonna", path, h.Album, h.AlbumArtist)
+		}
 	}
 }
 

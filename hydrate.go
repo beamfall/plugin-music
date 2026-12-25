@@ -304,7 +304,7 @@ func deriveHydrationFromPath(h *Hydration, path string) {
 		albumDir = filepath.Dir(albumDir)
 	}
 	artist := filepath.Base(filepath.Dir(albumDir))
-	if !usablePathComponent(artist) || isLibraryFolder(albumDir) {
+	if !usablePathComponent(artist) || isLibraryFolder(albumDir, filepath.Base(path)) {
 		return
 	}
 	if libraryFolders[strings.ToLower(artist)] {
@@ -337,13 +337,18 @@ var libraryFolders = map[string]bool{
 	"songs": true, "albums": true, "downloads": true,
 }
 
-// isLibraryFolder reports whether dir is a folder that holds a music
-// collection. One inside an artist's folder of a collection is an album of
-// that name ("music/Madonna/Music").
-func isLibraryFolder(dir string) bool {
+// isLibraryFolder reports whether dir, which holds file, is a folder that holds
+// a music collection. One inside an artist's folder is an album of that name:
+// the folder above the artist holds a collection ("music/Madonna/Music") or the
+// file carries a track number ("collection/Madonna/Music/01 Music.mp3").
+func isLibraryFolder(dir, file string) bool {
 	named := func(dir string) bool { return libraryFolders[strings.ToLower(filepath.Base(dir))] }
+	if !named(dir) {
+		return false
+	}
 	parent := filepath.Dir(dir)
-	return named(dir) && (named(parent) || !named(filepath.Dir(parent)))
+	_, _, track := stripTrackPrefix(strings.TrimSpace(file))
+	return named(parent) || !named(filepath.Dir(parent)) && track == 0
 }
 
 func discFolderNumber(name string) int {

@@ -38,7 +38,7 @@ var (
 	reTrackPrefix = regexp.MustCompile(`^(?:(\d{1,2})[-.])?(\d{1,3})(?:[.\-–—)_]|\s)+`)
 	// A track number between dashes, after the artist and maybe the album
 	// ("Artist - Album - 05 - Title"). Group: the track.
-	reTrackSegment = regexp.MustCompile(`^.*[^\s_.-].*[\s_]-[\s_]+(\d{1,2}|0\d{2})[\s_]+-[\s_]+`)
+	reTrackSegment = regexp.MustCompile(`^.*[^\s_.-].*[\s_]-[\s_]+(\d{1,3})[\s_]+-[\s_]+`)
 	// A 4-digit year token (1900–2099 range-guarded in code), optionally
 	// parenthesized or bracketed — some rips fold the album year into the filename.
 	reYear = regexp.MustCompile(`(?:[(\[]\s*)?\b(19\d{2}|20\d{2})\b\s*[)\]]?\s*$`)
