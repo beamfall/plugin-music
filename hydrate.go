@@ -337,6 +337,12 @@ var libraryFolders = map[string]bool{
 	"songs": true, "albums": true, "downloads": true,
 }
 
+// mountRoots are where disks are mounted, so what they hold is a disk or a user
+// and never an artist ("/mnt/disk/Music").
+var mountRoots = map[string]bool{
+	"/mnt": true, "/media": true, "/srv": true, "/home": true, "/volumes": true, "/users": true,
+}
+
 // isLibraryFolder reports whether dir, which holds file, is a folder that holds
 // a music collection. One inside an artist's folder is an album of that name:
 // the folder above the artist holds a collection ("music/Madonna/Music") or the
@@ -347,8 +353,12 @@ func isLibraryFolder(dir, file string) bool {
 		return false
 	}
 	parent := filepath.Dir(dir)
+	above := filepath.Dir(parent)
+	if named(parent) || mountRoots[strings.ToLower(filepath.ToSlash(above))] {
+		return true
+	}
 	_, _, track := stripTrackPrefix(strings.TrimSpace(file))
-	return named(parent) || !named(filepath.Dir(parent)) && track == 0
+	return !named(above) && track == 0
 }
 
 func discFolderNumber(name string) int {
