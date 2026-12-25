@@ -304,7 +304,7 @@ func deriveHydrationFromPath(h *Hydration, path string) {
 		albumDir = filepath.Dir(albumDir)
 	}
 	artist := filepath.Base(filepath.Dir(albumDir))
-	if !usablePathComponent(artist) || isLibraryFolder(albumDir, filepath.Base(path)) {
+	if !usablePathComponent(artist) || isLibraryFolder(albumDir) {
 		return
 	}
 	if libraryFolders[strings.ToLower(artist)] {
@@ -340,25 +340,17 @@ var libraryFolders = map[string]bool{
 // mountRoots are where disks are mounted, so what they hold is a disk or a user
 // and never an artist ("/mnt/disk/Music").
 var mountRoots = map[string]bool{
-	"/mnt": true, "/media": true, "/srv": true, "/home": true, "/volumes": true, "/users": true,
+	"/": true, "/mnt": true, "/media": true, "/srv": true, "/home": true, "/volumes": true, "/users": true,
 }
 
-// isLibraryFolder reports whether dir, which holds file, is a folder that holds
-// a music collection. One inside an artist's folder is an album of that name:
-// the folder above the artist holds a collection ("music/Madonna/Music") or the
-// file carries a track number ("collection/Madonna/Music/01 Music.mp3").
-func isLibraryFolder(dir, file string) bool {
+// isLibraryFolder reports whether dir is a folder that holds a music
+// collection: it has the name of one and sits in another ("Music/Downloads") or
+// on a disk ("/mnt/disk/Music"). Anywhere else the folder above may be an
+// artist with an album of that name ("collection/Madonna/Music").
+func isLibraryFolder(dir string) bool {
 	named := func(dir string) bool { return libraryFolders[strings.ToLower(filepath.Base(dir))] }
-	if !named(dir) {
-		return false
-	}
 	parent := filepath.Dir(dir)
-	above := filepath.Dir(parent)
-	if named(parent) || mountRoots[strings.ToLower(filepath.ToSlash(above))] {
-		return true
-	}
-	_, _, track := stripTrackPrefix(strings.TrimSpace(file))
-	return !named(above) && track == 0
+	return named(dir) && (named(parent) || mountRoots[strings.ToLower(filepath.ToSlash(filepath.Dir(parent)))])
 }
 
 func discFolderNumber(name string) int {
