@@ -24,7 +24,7 @@ GATE = ROOT / "script/gate.sh"
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 SETUP_GO_ACTION = "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5"
 LINT_ACTION = (
-    "golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a"
+    "golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6"
 )
 CONTENTS_READ = {"contents": "read"}
 SDK_IF = "${{ inputs.sdk_ref != '' }}"
